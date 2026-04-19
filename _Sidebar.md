@@ -16,3 +16,5 @@
 
 **Reference**
 - [Troubleshooting](Troubleshooting)
+- [Mise Tasks](Mise-Tasks)
+- [API Reference](API-Reference)
