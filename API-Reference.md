@@ -12,7 +12,7 @@ When an API key is configured, all endpoints except `/health`, `/status`, `/`, `
 
 Send the key in either header:
 
-```
+```text
 X-API-Key: YOUR_SECRET_KEY
 Authorization: Bearer YOUR_SECRET_KEY
 ```
@@ -24,9 +24,11 @@ Configure via `--api-key`, `SMA_DAEMON_API_KEY`, or `api_key` in `daemon.json`.
 ## Monitoring
 
 ### `GET /health`
+
 Returns node status, uptime, worker count, and job statistics. No authentication required.
 
 **Response:**
+
 ```json
 {
   "status": "ok",
@@ -41,6 +43,7 @@ Returns node status, uptime, worker count, and job statistics. No authentication
 ```
 
 ### `GET /status`
+
 Returns cluster-wide node and job status. No authentication required.
 
 ---
@@ -48,10 +51,12 @@ Returns cluster-wide node and job status. No authentication required.
 ## Conversion
 
 ### `POST /webhook/generic`
+
 Submit a file for conversion.
 
 **Request — plain text:**
-```
+
+```http
 POST /webhook/generic
 Content-Type: text/plain
 
@@ -59,29 +64,35 @@ Content-Type: text/plain
 ```
 
 **Request — JSON:**
+
 ```json
 {"path": "/path/to/movie.mkv"}
 ```
 
 **Request — JSON with extra args:**
+
 ```json
 {"path": "/path/to/movie.mkv", "args": ["-tmdb", "603"]}
 ```
 
 **Request — JSON with config override:**
+
 ```json
 {"path": "/path/to/movie.mkv", "config": "/custom/autoProcess.ini"}
 ```
 
 **Response `202`:**
+
 ```json
 {"status": "queued", "job_id": 42, "path": "/path/to/movie.mkv", "config": "config/autoProcess.ini"}
 ```
 
 ### `POST /webhook/sonarr`
+
 Accept a native Sonarr webhook payload (`Download` or `Test` eventType). Extracts `episodeFile.path`, `series.tvdbId`, and episode numbers.
 
 **Request:**
+
 ```json
 {
   "eventType": "Download",
@@ -92,9 +103,11 @@ Accept a native Sonarr webhook payload (`Download` or `Test` eventType). Extract
 ```
 
 ### `POST /webhook/radarr`
+
 Accept a native Radarr webhook payload (`Download` or `Test` eventType). Extracts `movieFile.path` and `movie.tmdbId`.
 
 **Request:**
+
 ```json
 {
   "eventType": "Download",
@@ -108,6 +121,7 @@ Accept a native Radarr webhook payload (`Download` or `Test` eventType). Extract
 ## Jobs
 
 ### `GET /jobs`
+
 List jobs with optional filters.
 
 **Query parameters:**
@@ -120,31 +134,39 @@ List jobs with optional filters.
 | `offset` | Pagination offset (default: 0) |
 
 **Response:**
+
 ```json
 {"jobs": [...], "count": 10, "limit": 100, "offset": 0}
 ```
 
 ### `GET /jobs/{id}`
+
 Get details for a specific job. Includes `progress` (current timecode) when running.
 
 ### `POST /jobs/{id}/cancel`
+
 Cancel a running or pending job. Terminates the FFmpeg subprocess if active.
 
 ### `POST /jobs/{id}/requeue`
+
 Requeue a specific failed job.
 
 ### `POST /jobs/{id}/priority`
+
 Set the scheduling priority of a pending job. Higher values run sooner (FIFO within same priority).
 
 **Request:**
+
 ```json
 {"priority": 10}
 ```
 
 ### `POST /jobs/requeue`
+
 Requeue all failed jobs. Optional `?config=<path>` to limit to a specific config.
 
 ### `GET /stats`
+
 Returns job counts by status.
 
 ```json
@@ -152,6 +174,7 @@ Returns job counts by status.
 ```
 
 ### `POST /cleanup`
+
 Delete old completed and failed jobs. Optional `?days=30` (default: 30).
 
 ---
@@ -159,6 +182,7 @@ Delete old completed and failed jobs. Optional `?days=30` (default: 30).
 ## Configuration
 
 ### `GET /configs`
+
 Show the current path-to-config mappings, active/pending job counts per config, and log file paths.
 
 ---
@@ -166,9 +190,11 @@ Show the current path-to-config mappings, active/pending job counts per config, 
 ## Logs
 
 ### `GET /logs`
+
 List all log files with name, path, size, and last-modified time.
 
 ### `GET /logs/{name}`
+
 Get log content for a config (e.g. `name=autoProcess.tv`).
 
 **Query parameters:**
@@ -181,11 +207,13 @@ Get log content for a config (e.g. `name=autoProcess.tv`).
 | `offset` | Return content starting from this byte offset |
 
 **Response:**
+
 ```json
 {"entries": [{"timestamp": "...", "level": "INFO", "message": "...", "job_id": 42}], "file_size": 102400}
 ```
 
 ### `GET /logs/{name}/tail`
+
 Poll for new log entries after a byte offset. Use `file_size` from each response as the next `offset`.
 
 ---
@@ -193,12 +221,15 @@ Poll for new log entries after a byte offset. Use `file_size` from each response
 ## Management
 
 ### `POST /reload`
+
 Reload `daemon.json` configuration without restarting workers or active conversions.
 
 ### `POST /restart`
+
 Gracefully restart the daemon (waits for active conversions to finish).
 
 ### `POST /shutdown`
+
 Gracefully shut down the daemon (waits for active conversions to finish).
 
 ---
@@ -206,12 +237,15 @@ Gracefully shut down the daemon (waits for active conversions to finish).
 ## Scanning
 
 ### `GET /scan?path=<p>&path=<p>`
+
 Filter a list of paths to those not yet recorded as scanned.
 
 ### `POST /scan/filter`
+
 Bulk version of the above. Body: `{"paths": ["/path/1", "/path/2"]}`.
 
 ### `POST /scan/record`
+
 Record paths as scanned. Body: `{"paths": ["/path/1", "/path/2"]}`.
 
 ---
@@ -219,6 +253,7 @@ Record paths as scanned. Body: `{"paths": ["/path/1", "/path/2"]}`.
 ## Files
 
 ### `GET /browse?path=<dir>`
+
 Browse directories and media files under a configured scan path. Returns top-level roots if no `path` is given.
 
 ---
