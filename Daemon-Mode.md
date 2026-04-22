@@ -419,6 +419,12 @@ SMA_DAEMON_DB_URL=postgresql://sma:password@db-host:5432/sma
 
 **Cluster status:** The `/status` endpoint returns all nodes with their active jobs, worker count, uptime, and last-seen time. The dashboard shows this as a Cluster Nodes panel.
 
+When running clustered daemons in Docker, make sure each daemon container has
+a unique hostname / node ID. The bundled compose file derives daemon hostnames
+from the Docker host hostname as `sma-ng-${HOSTNAME}`; if you run multiple
+daemon containers on one machine, override those hostnames so the nodes do not
+overwrite each other in cluster status.
+
 **Remote restart/shutdown:** Use the dashboard buttons or API with `?node=<id>`:
 
 ```bash
