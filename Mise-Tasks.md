@@ -54,8 +54,18 @@ Requires [mise](https://mise.jdx.dev/) installed. Run `mise install` once after 
 
 | Command | Description |
 | --- | --- |
+| `mise run deploy:check` | Verify `setup/.local.ini` exists and `DEPLOY_HOSTS` is set |
+| `mise run deploy:setup` | First-time host prep: SSH key, apt deps, deploy dir, systemd install |
+| `mise run deploy:run` | Sync code, install dependencies, and reload systemd on all hosts |
+| `mise run deploy:config` | Roll configs to remote hosts: create missing files, merge new keys, stamp credentials |
 | `mise run deploy:restart` | Force-restart the `sma-daemon` systemd service (skips graceful drain) |
+| `mise run deploy:docker-upgrade` | Rsync the local codebase to Docker hosts, pull the latest image for each `DOCKER_PROFILE`, and recreate only the SMA container |
+| `mise run deploy:docker-pg-restart` | Restart bundled PostgreSQL on hosts whose `DOCKER_PROFILE` ends in `-pg` |
+| `mise run deploy:docker-pg-recreate` | Stop bundled PostgreSQL, remove its Docker volume, and recreate it on hosts whose `DOCKER_PROFILE` ends in `-pg` |
+| `mise run deploy:remote-make` | Run an arbitrary make target on all hosts (`REMOTE_MAKE=test mise run deploy:remote-make`) |
 | `mise run systemd-install` | Install the systemd service file (run as root on the target host) |
+
+The Docker-specific deploy tasks require `DOCKER_PROFILE` to be set in `setup/.local.ini` either globally under `[deploy]` or per host section. `deploy:docker-pg-recreate` is intentionally destructive: it removes the bundled `sma-pgdata` volume before recreating PostgreSQL.
 
 ---
 

@@ -1,7 +1,5 @@
 # SMA-NG Documentation
 
-
-
 Automated media conversion, tagging, and integration pipeline. Converts media files to MP4/MKV using FFmpeg with hardware acceleration, tags them with TMDB metadata, and integrates with media managers and download clients.
 
 ---
@@ -9,6 +7,7 @@ Automated media conversion, tagging, and integration pipeline. Converts media fi
 ## Documentation
 
 - [Getting Started](Getting-Started) — Installation, quick start, CLI usage
+- [Docker Compose Quick Start](Docker-Compose-Quick-Start) — Fastest daemon setup path with bundled profile examples
 - [Configuration Reference](Configuration) — `autoProcess.ini` settings for every section
 - [Daemon Mode](Daemon-Mode) — HTTP webhook server, API endpoints, dashboard, concurrency, persistence, clustering
 - [Integrations](Integrations) — Sonarr, Radarr, Plex, NZBGet, SABnzbd, qBittorrent, Deluge, uTorrent

@@ -7,6 +7,7 @@
 ## User Guide
 
 - [Getting Started](Getting-Started)
+- [Docker Compose Quick Start](Docker-Compose-Quick-Start)
 - [Configuration](Configuration)
 - [Integrations](Integrations)
 
