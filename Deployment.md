@@ -31,7 +31,7 @@ mise run media:codecs           # List supported codecs
 mise run build:docker     # Build image locally
 SMA_DAEMON_DB_URL=postgresql://user:pass@host/db mise run docker:run
 mise run build:shell      # Open shell in locally-built image
-mise run test:smoke       # Smoke-test imports and ffmpeg
+mise run build:smoke       # Smoke-test imports and ffmpeg
 ```
 
 ---
@@ -61,7 +61,7 @@ cp setup/.local.ini.sample setup/.local.ini
 mise run deploy:setup
 
 # 2. Sync code, install deps, reload systemd
-mise run remote:run
+mise run deploy:sync
 
 # 3. Push configs (create missing, merge new keys, stamp credentials)
 mise run config:roll
@@ -74,8 +74,8 @@ mise run deploy:restart
 mise run deploy:docker
 
 # Optional: restart or recreate bundled PostgreSQL on hosts using *-pg profiles
-mise run pgsql:restart
-mise run pgsql:recreate
+mise run pg:restart
+mise run pg:recreate
 ```
 
 ### What `config:roll` Does
@@ -92,22 +92,22 @@ For each remote host:
 
 ### Deploy Tasks Reference
 
-| Task                 | Description                                                                                                                               |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `deploy:check`       | Verify `setup/.local.ini` exists and `DEPLOY_HOSTS` is set                                                                                |
-| `deploy:setup`       | First-time host prep: SSH key, apt deps, deploy dir, systemd install                                                                      |
-| `remote:run`         | Sync code + install deps + reload systemd on all hosts                                                                                    |
-| `config:roll`        | Roll configs: create missing, merge new keys, stamp credentials                                                                           |
-| `deploy:restart`     | Gracefully shut down `sma-daemon` on all hosts, then restart via systemctl                                                                |
-| `config:audit`       | Audit local configs                                                                                                                       |
-| `deploy:docker`      | Rsync the local codebase to each Docker host, pull the latest image for that host's `DOCKER_PROFILE`, and recreate only the SMA container |
-| `pgsql:restart`      | Restart bundled PostgreSQL on hosts whose `DOCKER_PROFILE` ends in `-pg`                                                                  |
-| `pgsql:recreate`     | Stop bundled PostgreSQL, remove its Docker volume, and recreate it on hosts whose `DOCKER_PROFILE` ends in `-pg`                          |
-| `remote:mise` | Run an arbitrary mise task on all hosts (`REMOTE_TASK=test mise run remote:mise`)                                                  |
+| Task             | Description                                                                                                                               |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `deploy:check`   | Verify `setup/.local.ini` exists and `DEPLOY_HOSTS` is set                                                                                |
+| `deploy:setup`   | First-time host prep: SSH key, apt deps, deploy dir, systemd install                                                                      |
+| `deploy:sync`    | Sync code + install deps + reload systemd on all hosts                                                                                    |
+| `config:roll`    | Roll configs: create missing, merge new keys, stamp credentials                                                                           |
+| `deploy:restart` | Gracefully shut down `sma-daemon` on all hosts, then restart via systemctl                                                                |
+| `config:audit`   | Audit local configs                                                                                                                       |
+| `deploy:docker`  | Rsync the local codebase to each Docker host, pull the latest image for that host's `DOCKER_PROFILE`, and recreate only the SMA container |
+| `pg:restart`     | Restart bundled PostgreSQL on hosts whose `DOCKER_PROFILE` ends in `-pg`                                                                  |
+| `pg:recreate`    | Stop bundled PostgreSQL, remove its Docker volume, and recreate it on hosts whose `DOCKER_PROFILE` ends in `-pg`                          |
+| `deploy:exec`    | Run an arbitrary mise task on all hosts (`REMOTE_TASK=test mise run deploy:exec`)                                                         |
 
 The Docker-specific deploy tasks require `DOCKER_PROFILE` to be set per host (or in `[deploy]`) in `setup/.local.ini`. The PostgreSQL lifecycle tasks skip hosts that are not using one of the bundled `*-pg` profiles.
 
-Use `pgsql:recreate` only when you intentionally want a fresh bundled PostgreSQL data directory on the remote host; it removes the compose-managed `sma-pgdata` volume before bringing the service back.
+Use `pg:recreate` only when you intentionally want a fresh bundled PostgreSQL data directory on the remote host; it removes the compose-managed `sma-pgdata` volume before bringing the service back.
 
 ---
 
