@@ -15,7 +15,7 @@ mise run test:lint             # Run ruff linter
 mise run dev:lint         # Auto-fix lint issues
 mise run dev:format           # Format Python code
 mise run test:openapi          # Validate docs/openapi.yaml
-mise run config:detect:gpu       # Detect available GPU acceleration
+mise run config:gpu       # Detect available GPU acceleration
 mise run config:generate           # Generate config with auto-detected GPU
 mise run config:audit     # Audit local config files
 mise run daemon:smoke     # Validate daemon config and exit
@@ -28,10 +28,10 @@ mise run media:codecs           # List supported codecs
 ### Docker Tasks
 
 ```bash
-mise run docker:build     # Build image locally
+mise run build:docker     # Build image locally
 SMA_DAEMON_DB_URL=postgresql://user:pass@host/db mise run docker:run
-mise run docker:shell     # Open shell in locally-built image
-mise run docker:smoke     # Smoke-test imports and ffmpeg
+mise run build:shell      # Open shell in locally-built image
+mise run test:smoke       # Smoke-test imports and ffmpeg
 ```
 
 ---
@@ -61,7 +61,7 @@ cp setup/.local.ini.sample setup/.local.ini
 mise run deploy:setup
 
 # 2. Sync code, install deps, reload systemd
-mise run deploy:run
+mise run remote:run
 
 # 3. Push configs (create missing, merge new keys, stamp credentials)
 mise run config:roll
@@ -96,14 +96,14 @@ For each remote host:
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `deploy:check`       | Verify `setup/.local.ini` exists and `DEPLOY_HOSTS` is set                                                                                |
 | `deploy:setup`       | First-time host prep: SSH key, apt deps, deploy dir, systemd install                                                                      |
-| `deploy:run`         | Sync code + install deps + reload systemd on all hosts                                                                                    |
+| `remote:run`         | Sync code + install deps + reload systemd on all hosts                                                                                    |
 | `config:roll`        | Roll configs: create missing, merge new keys, stamp credentials                                                                           |
 | `deploy:restart`     | Gracefully shut down `sma-daemon` on all hosts, then restart via systemctl                                                                |
 | `config:audit`       | Audit local configs                                                                                                                       |
 | `deploy:docker`      | Rsync the local codebase to each Docker host, pull the latest image for that host's `DOCKER_PROFILE`, and recreate only the SMA container |
 | `pgsql:restart`      | Restart bundled PostgreSQL on hosts whose `DOCKER_PROFILE` ends in `-pg`                                                                  |
 | `pgsql:recreate`     | Stop bundled PostgreSQL, remove its Docker volume, and recreate it on hosts whose `DOCKER_PROFILE` ends in `-pg`                          |
-| `deploy:remote:task` | Run an arbitrary mise task on all hosts (`REMOTE_TASK=test mise run deploy:remote:task`)                                                  |
+| `remote:mise` | Run an arbitrary mise task on all hosts (`REMOTE_TASK=test mise run remote:mise`)                                                  |
 
 The Docker-specific deploy tasks require `DOCKER_PROFILE` to be set per host (or in `[deploy]`) in `setup/.local.ini`. The PostgreSQL lifecycle tasks skip hosts that are not using one of the bundled `*-pg` profiles.
 

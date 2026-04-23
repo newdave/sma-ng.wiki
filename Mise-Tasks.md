@@ -60,7 +60,7 @@ After installing, run `mise install` once in the repo root to activate the pinne
 
 | Command                      | Description                                                                                               |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `mise run config:detect:gpu` | Detect the available GPU type (`nvenc`, `qsv`, `vaapi`, `videotoolbox`, or `software`)                    |
+| `mise run config:gpu` | Detect the available GPU type (`nvenc`, `qsv`, `vaapi`, `videotoolbox`, or `software`)                    |
 | `mise run config:generate`   | Generate `config/` ini files with GPU auto-detection (override with `GPU=nvenc mise run config:generate`) |
 | `mise run config:audit`      | Audit local `autoProcess.ini` files against the sample and `daemon.json`                                  |
 | `mise run daemon:smoke`      | Run daemon smoke-test config validation and exit                                                          |
@@ -73,15 +73,15 @@ After installing, run `mise install` once in the repo root to activate the pinne
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `mise run deploy:check`       | Verify `setup/.local.ini` exists and `DEPLOY_HOSTS` is set                                                                     |
 | `mise run deploy:setup`       | First-time host prep: SSH key, apt deps, deploy dir, systemd install                                                           |
-| `mise run deploy:run`         | Sync code, install dependencies, and reload systemd on all hosts                                                               |
+| `mise run remote:run`         | Sync code, install dependencies, and reload systemd on all hosts                                                               |
 | `mise run config:roll`        | Roll configs to remote hosts: create missing files, merge new keys, stamp credentials                                          |
 | `mise run deploy:restart`     | Gracefully shut down `sma-daemon` on all hosts, then restart via systemctl                                                     |
 | `mise run config:audit`       | Audit local configs                                                                                                            |
 | `mise run deploy:docker`      | Rsync the local codebase to Docker hosts, pull the latest image for each `DOCKER_PROFILE`, and recreate only the SMA container |
 | `mise run pgsql:restart`      | Restart bundled PostgreSQL on hosts whose `DOCKER_PROFILE` ends in `-pg`                                                       |
 | `mise run pgsql:recreate`     | Stop bundled PostgreSQL, remove its Docker volume, and recreate it on hosts whose `DOCKER_PROFILE` ends in `-pg`               |
-| `mise run deploy:remote:task` | Run an arbitrary mise task on all hosts (`REMOTE_TASK=test mise run deploy:remote:task`)                                       |
-| `mise run deploy:ghcr:login`  | Log in to `ghcr.io` on all `DEPLOY_HOSTS` using a GitHub token                                                                 |
+| `mise run remote:mise` | Run an arbitrary mise task on all hosts (`REMOTE_TASK=test mise run remote:mise`)                                       |
+| `mise run docker:login`  | Log in to `ghcr.io` on all `DEPLOY_HOSTS` using a GitHub token                                                                 |
 | `mise run systemd:install`    | Install and enable the `sma-daemon` systemd service                                                                            |
 | `mise run systemd:start`      | Start the local `sma-daemon` systemd service                                                                                   |
 | `mise run systemd:stop`       | Stop the local `sma-daemon` systemd service                                                                                    |
@@ -96,11 +96,11 @@ The Docker-specific deploy tasks require `DOCKER_PROFILE` to be set in `setup/.l
 
 | Command                 | Description                                                                                               |
 | ----------------------- | --------------------------------------------------------------------------------------------------------- |
-| `mise run docker:build` | Build the Docker image locally for the native platform (`TAG=sma-ng:local` to override)                   |
-| `mise run docker:push`  | Build and push a multi-arch image (`linux/amd64` + `linux/arm64`) — requires `IMAGE=<registry/image:tag>` |
+| `mise run build:docker` | Build the Docker image locally for the native platform (`TAG=sma-ng:local` to override)                   |
+| `mise run build:push`   | Build and push a multi-arch image (`linux/amd64` + `linux/arm64`) — requires `IMAGE=<registry/image:tag>` |
 | `mise run docker:run`   | Run the locally-built image — requires `SMA_DAEMON_DB_URL`                                                |
-| `mise run docker:shell` | Open an interactive shell inside the locally-built image                                                  |
-| `mise run docker:smoke` | Smoke-test the image: verify Python imports and FFmpeg binary                                             |
+| `mise run build:shell`  | Open an interactive shell inside the locally-built image                                                  |
+| `mise run test:smoke`   | Smoke-test the image: verify Python imports and FFmpeg binary                                             |
 
 ### Docker environment variables
 
@@ -109,7 +109,7 @@ The Docker-specific deploy tasks require `DOCKER_PROFILE` to be set in `setup/.l
 | `TAG`               | Image tag to build/run (default: `sma-ng:local`)         |
 | `IMAGE`             | Full registry image reference required by `docker:push`  |
 | `FFMPEG_VERSION`    | FFmpeg version used at build time (default: `8.1`)       |
-| `PLATFORM`          | Build platform for `docker:build` (default: native arch) |
+| `PLATFORM`          | Build platform for `build:docker` (default: native arch) |
 | `SMA_DAEMON_DB_URL` | PostgreSQL connection string required by `docker:run`    |
 
 ---
@@ -145,7 +145,7 @@ Generates an HTML coverage report in `htmlcov/`. On Linux, replace `open` with `
 ### Build and smoke-test the Docker image locally
 
 ```bash
-mise run docker:build && mise run docker:smoke
+mise run build:docker && mise run test:smoke
 ```
 
 Builds a local `sma-ng:local` image and immediately verifies Python imports and FFmpeg availability inside it.
@@ -163,7 +163,7 @@ Requires `docker buildx` and registry credentials pre-configured.
 ### Run the test suite on all remote hosts
 
 ```bash
-REMOTE_TASK=test mise run deploy:remote:task
+REMOTE_TASK=test mise run remote:mise
 ```
 
 SSHes into every host in `DEPLOY_HOSTS` and runs `mise run test` in `DEPLOY_DIR`.
@@ -172,7 +172,7 @@ Useful for confirming a code deployment is healthy before switching live traffic
 ### Open a shell inside the Docker image for debugging
 
 ```bash
-mise run docker:shell
+mise run build:shell
 ```
 
 Starts the locally-built image with `/config` and `/logs` bind-mounted and drops you into `/bin/sh`.
