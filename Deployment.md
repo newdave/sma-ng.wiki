@@ -5,17 +5,24 @@ SMA-NG uses [mise](https://mise.jdx.dev/) as a task runner for local development
 ## Local Development Tasks
 
 ```bash
-mise run install          # Create venv and install dependencies
-mise run install-dev      # Install dev + test dependencies
+mise run setup:deps          # Create venv and install dependencies
+mise run setup:deps:dev      # Install dev + test dependencies
 mise run test             # Run test suite
-mise run lint             # Run ruff linter
-mise run lint-fix         # Auto-fix lint issues
-mise run detect-gpu       # Detect available GPU acceleration
-mise run config           # Generate config with auto-detected GPU
-mise run daemon           # Start daemon on 0.0.0.0:8585
-mise run convert -- /path/to/file.mkv   # Convert a file
-mise run preview -- /path/to/file.mkv   # Preview options only
-mise run codecs           # List supported codecs
+mise run test:daemon      # Run focused daemon/API worker tests
+mise run test:deploy      # Run focused deploy/config task tests
+mise run dev:check            # Run local CI-equivalent checks
+mise run test:lint             # Run ruff linter
+mise run dev:lint         # Auto-fix lint issues
+mise run dev:format           # Format Python code
+mise run test:openapi          # Validate docs/openapi.yaml
+mise run config:detect:gpu       # Detect available GPU acceleration
+mise run config:generate           # Generate config with auto-detected GPU
+mise run config:audit     # Audit local config files
+mise run daemon:smoke     # Validate daemon config and exit
+mise run daemon:start           # Start daemon on 0.0.0.0:8585
+mise run media:convert -- /path/to/file.mkv   # Convert a file
+mise run media:preview -- /path/to/file.mkv   # Preview options only
+mise run media:codecs           # List supported codecs
 ```
 
 ### Docker Tasks
@@ -57,21 +64,21 @@ mise run deploy:setup
 mise run deploy:run
 
 # 3. Push configs (create missing, merge new keys, stamp credentials)
-mise run deploy:config
+mise run config:roll
 
 # 4. Restart daemon on all hosts
 mise run deploy:restart
 
 # Optional: sync code to Docker hosts, pull the latest image, and recreate
 # only the SMA service for each configured profile
-mise run deploy:docker-upgrade
+mise run deploy:docker
 
 # Optional: restart or recreate bundled PostgreSQL on hosts using *-pg profiles
-mise run deploy:docker-pg-restart
-mise run deploy:docker-pg-recreate
+mise run pgsql:restart
+mise run pgsql:recreate
 ```
 
-### What `deploy:config` Does
+### What `config:roll` Does
 
 For each remote host:
 
@@ -85,21 +92,22 @@ For each remote host:
 
 ### Deploy Tasks Reference
 
-| Task | Description |
-| --- | --- |
-| `deploy:check` | Verify `setup/.local.ini` exists and `DEPLOY_HOSTS` is set |
-| `deploy:setup` | First-time host prep: SSH key, apt deps, deploy dir, systemd install |
-| `deploy:run` | Sync code + install deps + reload systemd on all hosts |
-| `deploy:config` | Roll configs: create missing, merge new keys, stamp credentials |
-| `deploy:restart` | Restart `sma-daemon` on all hosts |
-| `deploy:docker-upgrade` | Rsync the local codebase to each Docker host, pull the latest image for that host's `DOCKER_PROFILE`, and recreate only the SMA container |
-| `deploy:docker-pg-restart` | Restart bundled PostgreSQL on hosts whose `DOCKER_PROFILE` ends in `-pg` |
-| `deploy:docker-pg-recreate` | Stop bundled PostgreSQL, remove its Docker volume, and recreate it on hosts whose `DOCKER_PROFILE` ends in `-pg` |
-| `deploy:remote-make` | Run an arbitrary make target on all hosts (`REMOTE_MAKE=test mise run deploy:remote-make`) |
+| Task                 | Description                                                                                                                               |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `deploy:check`       | Verify `setup/.local.ini` exists and `DEPLOY_HOSTS` is set                                                                                |
+| `deploy:setup`       | First-time host prep: SSH key, apt deps, deploy dir, systemd install                                                                      |
+| `deploy:run`         | Sync code + install deps + reload systemd on all hosts                                                                                    |
+| `config:roll`        | Roll configs: create missing, merge new keys, stamp credentials                                                                           |
+| `deploy:restart`     | Gracefully shut down `sma-daemon` on all hosts, then restart via systemctl                                                                |
+| `config:audit`       | Audit local configs                                                                                                                       |
+| `deploy:docker`      | Rsync the local codebase to each Docker host, pull the latest image for that host's `DOCKER_PROFILE`, and recreate only the SMA container |
+| `pgsql:restart`      | Restart bundled PostgreSQL on hosts whose `DOCKER_PROFILE` ends in `-pg`                                                                  |
+| `pgsql:recreate`     | Stop bundled PostgreSQL, remove its Docker volume, and recreate it on hosts whose `DOCKER_PROFILE` ends in `-pg`                          |
+| `deploy:remote:task` | Run an arbitrary mise task on all hosts (`REMOTE_TASK=test mise run deploy:remote:task`)                                                  |
 
 The Docker-specific deploy tasks require `DOCKER_PROFILE` to be set per host (or in `[deploy]`) in `setup/.local.ini`. The PostgreSQL lifecycle tasks skip hosts that are not using one of the bundled `*-pg` profiles.
 
-Use `deploy:docker-pg-recreate` only when you intentionally want a fresh bundled PostgreSQL data directory on the remote host; it removes the compose-managed `sma-pgdata` volume before bringing the service back.
+Use `pgsql:recreate` only when you intentionally want a fresh bundled PostgreSQL data directory on the remote host; it removes the compose-managed `sma-pgdata` volume before bringing the service back.
 
 ---
 
@@ -129,15 +137,15 @@ The bundled PostgreSQL compose service publishes `5432` on the Docker host by de
 
 **Environment variables for Docker:**
 
-| Variable | Default | Description |
-| --- | --- | --- |
-| `SMA_DAEMON_HOST` | `0.0.0.0` | Bind host |
-| `SMA_DAEMON_PORT` | `8585` | Port |
-| `SMA_DAEMON_WORKERS` | `2` | Worker count |
-| `SMA_DAEMON_API_KEY` | | API key |
-| `SMA_DAEMON_DB_URL` | | PostgreSQL connection URL (required) |
-| `SMA_DAEMON_FFMPEG_DIR` | | Directory containing `ffmpeg`/`ffprobe` |
-| `SMA_CONFIG` | | Override `autoProcess.ini` path |
+| Variable                | Default   | Description                             |
+| ----------------------- | --------- | --------------------------------------- |
+| `SMA_DAEMON_HOST`       | `0.0.0.0` | Bind host                               |
+| `SMA_DAEMON_PORT`       | `8585`    | Port                                    |
+| `SMA_DAEMON_WORKERS`    | `2`       | Worker count                            |
+| `SMA_DAEMON_API_KEY`    |           | API key                                 |
+| `SMA_DAEMON_DB_URL`     |           | PostgreSQL connection URL (required)    |
+| `SMA_DAEMON_FFMPEG_DIR` |           | Directory containing `ffmpeg`/`ffprobe` |
+| `SMA_CONFIG`            |           | Override `autoProcess.ini` path         |
 
 See also:
 
@@ -149,11 +157,11 @@ See also:
 
 ## CI / Release
 
-| Workflow | Trigger | Description |
-| --- | --- | --- |
-| `ci.yml` | PR / push to main | Runs test suite |
-| `docker.yml` | PR / push to main or `v*` tag | PR: build-only + smoke test; main/tag: build + push to GHCR |
-| `release.yml` | Push to main | release-please manages release PR + version bump; on release: wheel/sdist + Docker semver tags |
+| Workflow      | Trigger                       | Description                                                                                    |
+| ------------- | ----------------------------- | ---------------------------------------------------------------------------------------------- |
+| `ci.yml`      | PR / push to main             | Runs test suite                                                                                |
+| `docker.yml`  | PR / push to main or `v*` tag | PR: build-only + smoke test; main/tag: build + push to GHCR                                    |
+| `release.yml` | Push to main                  | release-please manages release PR + version bump; on release: wheel/sdist + Docker semver tags |
 
 Releases are driven by [release-please](https://github.com/googleapis/release-please). **Do not manually create `v*` tags** — this causes duplicate releases.
 

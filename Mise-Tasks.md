@@ -17,64 +17,78 @@ After installing, run `mise install` once in the repo root to activate the pinne
 
 ## Setup
 
-| Command                | Description                                                                     |
-| ---------------------- | ------------------------------------------------------------------------------- |
-| `mise run venv`        | Create the Python virtual environment                                           |
-| `mise run install`     | Install base runtime dependencies from `setup/requirements.txt`                 |
-| `mise run install-dev` | Install dev dependencies (lint, test tools)                                     |
-| `mise run install-all` | Install all optional dependencies including qBittorrent and Deluge integrations |
+| Command                   | Description                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `mise run setup:venv`     | Create the Python virtual environment                                           |
+| `mise run setup:deps`     | Install base runtime dependencies from `setup/requirements.txt`                 |
+| `mise run setup:deps:dev` | Install dev dependencies (lint, test tools)                                     |
+| `mise run setup:deps:all` | Install all optional dependencies including qBittorrent and Deluge integrations |
 
 ---
 
 ## Development
 
-| Command             | Description                                              |
-| ------------------- | -------------------------------------------------------- |
-| `mise run lint`     | Run the ruff linter and report issues                    |
-| `mise run lint-fix` | Run the ruff linter and auto-fix issues                  |
-| `mise run test`     | Run the test suite (daemon tests require `TEST_DB_URL`)  |
-| `mise run test-cov` | Run tests with coverage report (HTML + terminal summary) |
-| `mise run clean`    | Remove build artifacts, caches, and compiled bytecode    |
+| Command                  | Description                                              |
+| ------------------------ | -------------------------------------------------------- |
+| `mise run test:lint`     | Run the ruff linter and report issues                    |
+| `mise run dev:lint`      | Run the ruff linter and auto-fix issues                  |
+| `mise run dev:format`    | Format Python code with ruff                             |
+| `mise run dev:precommit` | Run pre-commit checks against all files                  |
+| `mise run test:openapi`  | Validate `docs/openapi.yaml`                             |
+| `mise run test`          | Run the test suite (daemon tests require `TEST_DB_URL`)  |
+| `mise run test:cov`      | Run tests with coverage report (HTML + terminal summary) |
+| `mise run test:daemon`   | Run focused daemon/API worker tests                      |
+| `mise run test:deploy`   | Run focused deploy/config task tests                     |
+| `mise run dev:check`     | Run the local CI-equivalent check set                    |
+| `mise run setup:clean`   | Remove build artifacts, caches, and compiled bytecode    |
 
 ---
 
 ## Media Tools
 
-| Command                                   | Description                                          |
-| ----------------------------------------- | ---------------------------------------------------- |
-| `mise run daemon`                         | Start the daemon HTTP server on `0.0.0.0:8585`       |
-| `mise run convert -- /path/to/file.mkv`   | Convert a media file with auto-tagging               |
-| `mise run preview -- /path/to/file.mkv`   | Preview FFmpeg conversion options without converting |
-| `mise run codecs`                         | List all supported video and audio codecs            |
-| `mise run rename -- /path/to/file-or-dir` | Rename media files using naming templates            |
+| Command                                         | Description                                          |
+| ----------------------------------------------- | ---------------------------------------------------- |
+| `mise run daemon:start`                         | Start the daemon HTTP server on `0.0.0.0:8585`       |
+| `mise run media:convert -- /path/to/file.mkv`   | Convert a media file with auto-tagging               |
+| `mise run media:preview -- /path/to/file.mkv`   | Preview FFmpeg conversion options without converting |
+| `mise run media:codecs`                         | List all supported video and audio codecs            |
+| `mise run media:rename -- /path/to/file-or-dir` | Rename media files using naming templates            |
 
 ---
 
 ## GPU & Configuration
 
-| Command               | Description                                                                                      |
-| --------------------- | ------------------------------------------------------------------------------------------------ |
-| `mise run detect-gpu` | Detect the available GPU type (`nvenc`, `qsv`, `vaapi`, `videotoolbox`, or `software`)           |
-| `mise run config`     | Generate `config/` ini files with GPU auto-detection (override with `GPU=nvenc mise run config`) |
+| Command                      | Description                                                                                               |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `mise run config:detect:gpu` | Detect the available GPU type (`nvenc`, `qsv`, `vaapi`, `videotoolbox`, or `software`)                    |
+| `mise run config:generate`   | Generate `config/` ini files with GPU auto-detection (override with `GPU=nvenc mise run config:generate`) |
+| `mise run config:audit`      | Audit local `autoProcess.ini` files against the sample and `daemon.json`                                  |
+| `mise run daemon:smoke`      | Run daemon smoke-test config validation and exit                                                          |
 
 ---
 
 ## Deployment
 
-| Command                              | Description                                                                                                                    |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `mise run deploy:check`              | Verify `setup/.local.ini` exists and `DEPLOY_HOSTS` is set                                                                     |
-| `mise run deploy:setup`              | First-time host prep: SSH key, apt deps, deploy dir, systemd install                                                           |
-| `mise run deploy:run`                | Sync code, install dependencies, and reload systemd on all hosts                                                               |
-| `mise run deploy:config`             | Roll configs to remote hosts: create missing files, merge new keys, stamp credentials                                          |
-| `mise run deploy:restart`            | Force-restart the `sma-daemon` systemd service (skips graceful drain)                                                          |
-| `mise run deploy:docker-upgrade`     | Rsync the local codebase to Docker hosts, pull the latest image for each `DOCKER_PROFILE`, and recreate only the SMA container |
-| `mise run deploy:docker-pg-restart`  | Restart bundled PostgreSQL on hosts whose `DOCKER_PROFILE` ends in `-pg`                                                       |
-| `mise run deploy:docker-pg-recreate` | Stop bundled PostgreSQL, remove its Docker volume, and recreate it on hosts whose `DOCKER_PROFILE` ends in `-pg`               |
-| `mise run deploy:remote-make`        | Run an arbitrary make target on all hosts (`REMOTE_MAKE=test mise run deploy:remote-make`)                                     |
-| `mise run systemd-install`           | Install the systemd service file (run as root on the target host)                                                              |
+| Command                       | Description                                                                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `mise run deploy:check`       | Verify `setup/.local.ini` exists and `DEPLOY_HOSTS` is set                                                                     |
+| `mise run deploy:setup`       | First-time host prep: SSH key, apt deps, deploy dir, systemd install                                                           |
+| `mise run deploy:run`         | Sync code, install dependencies, and reload systemd on all hosts                                                               |
+| `mise run config:roll`        | Roll configs to remote hosts: create missing files, merge new keys, stamp credentials                                          |
+| `mise run deploy:restart`     | Gracefully shut down `sma-daemon` on all hosts, then restart via systemctl                                                     |
+| `mise run config:audit`       | Audit local configs                                                                                                            |
+| `mise run deploy:docker`      | Rsync the local codebase to Docker hosts, pull the latest image for each `DOCKER_PROFILE`, and recreate only the SMA container |
+| `mise run pgsql:restart`      | Restart bundled PostgreSQL on hosts whose `DOCKER_PROFILE` ends in `-pg`                                                       |
+| `mise run pgsql:recreate`     | Stop bundled PostgreSQL, remove its Docker volume, and recreate it on hosts whose `DOCKER_PROFILE` ends in `-pg`               |
+| `mise run deploy:remote:task` | Run an arbitrary mise task on all hosts (`REMOTE_TASK=test mise run deploy:remote:task`)                                       |
+| `mise run deploy:ghcr:login`  | Log in to `ghcr.io` on all `DEPLOY_HOSTS` using a GitHub token                                                                 |
+| `mise run systemd:install`    | Install and enable the `sma-daemon` systemd service                                                                            |
+| `mise run systemd:start`      | Start the local `sma-daemon` systemd service                                                                                   |
+| `mise run systemd:stop`       | Stop the local `sma-daemon` systemd service                                                                                    |
+| `mise run systemd:restart`    | Restart the local `sma-daemon` systemd service immediately                                                                     |
+| `mise run systemd:uninstall`  | Disable and remove the local `sma-daemon` systemd service                                                                      |
 
-The Docker-specific deploy tasks require `DOCKER_PROFILE` to be set in `setup/.local.ini` either globally under `[deploy]` or per host section. `deploy:docker-pg-recreate` is intentionally destructive: it removes the bundled `sma-pgdata` volume before recreating PostgreSQL.
+The Docker-specific deploy tasks require `DOCKER_PROFILE` to be set in `setup/.local.ini` either globally under `[deploy]` or per host section. `pgsql:recreate` is intentionally destructive: it removes the bundled `sma-pgdata` volume before recreating PostgreSQL.
 
 ---
 
@@ -105,7 +119,7 @@ The Docker-specific deploy tasks require `DOCKER_PROFILE` to be set in `setup/.l
 ### Generate config and override GPU type
 
 ```bash
-GPU=nvenc mise run config
+GPU=nvenc mise run config:generate
 ```
 
 Forces the generated config to use the NVIDIA encoder even when auto-detection picks a different GPU.
@@ -114,7 +128,7 @@ Useful on machines with multiple GPUs or when running in a VM with a passed-thro
 ### Preview conversion options before converting
 
 ```bash
-mise run preview -- /mnt/media/movies/test-file.mkv
+mise run media:preview -- /mnt/media/movies/test-file.mkv
 ```
 
 Prints the full FFmpeg command, stream map, and encoder arguments without touching the file.
@@ -123,7 +137,7 @@ Use this to verify encoder selection, stream copying, and audio downmix decision
 ### Run tests with coverage and open the report
 
 ```bash
-mise run test-cov && open htmlcov/index.html
+mise run test:cov && open htmlcov/index.html
 ```
 
 Generates an HTML coverage report in `htmlcov/`. On Linux, replace `open` with `xdg-open`.
@@ -149,10 +163,10 @@ Requires `docker buildx` and registry credentials pre-configured.
 ### Run the test suite on all remote hosts
 
 ```bash
-REMOTE_MAKE=test mise run deploy:remote-make
+REMOTE_TASK=test mise run deploy:remote:task
 ```
 
-SSHes into every host in `DEPLOY_HOSTS` and runs `make test` in `DEPLOY_DIR`.
+SSHes into every host in `DEPLOY_HOSTS` and runs `mise run test` in `DEPLOY_DIR`.
 Useful for confirming a code deployment is healthy before switching live traffic.
 
 ### Open a shell inside the Docker image for debugging

@@ -52,20 +52,20 @@ Current backend status:
 - `model-dir`, `cache-dir`, `max-frames`, and `target-width` are forward-compatible analyzer settings reserved for richer future inference
 - if the backend is unavailable or a requested device such as `NPU` is missing, SMA-NG logs a warning and falls back to normal planning
 
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `enabled` | bool | `false` | Enable analyzer-assisted planning |
-| `backend` | string | `openvino` | Analyzer backend runtime |
-| `device` | string | `AUTO` | Valid examples: `AUTO`, `CPU`, `GPU`, `NPU`, `AUTO:NPU,CPU`, `MULTI:NPU,GPU` |
-| `model-dir` | path | | Optional analyzer model directory |
-| `cache-dir` | path | | Optional cache directory for compiled artifacts |
-| `max-frames` | int | `12` | Reserved sampling limit for future model-backed inference |
-| `target-width` | int | `960` | Reserved downscale width for future model-backed inference |
-| `allow-codec-reorder` | bool | `true` | Allow analyzer to reorder the configured video codec pool |
-| `allow-bitrate-adjustments` | bool | `true` | Allow analyzer to change bitrate multipliers / ceilings |
-| `allow-preset-adjustments` | bool | `true` | Allow analyzer to override encoder preset |
-| `allow-filter-adjustments` | bool | `true` | Allow analyzer to add bounded FFmpeg filters |
-| `allow-force-reencode` | bool | `true` | Allow analyzer to force re-encode when copy would otherwise be selected |
+| Option                      | Type   | Default    | Description                                                                  |
+| --------------------------- | ------ | ---------- | ---------------------------------------------------------------------------- |
+| `enabled`                   | bool   | `false`    | Enable analyzer-assisted planning                                            |
+| `backend`                   | string | `openvino` | Analyzer backend runtime                                                     |
+| `device`                    | string | `AUTO`     | Valid examples: `AUTO`, `CPU`, `GPU`, `NPU`, `AUTO:NPU,CPU`, `MULTI:NPU,GPU` |
+| `model-dir`                 | path   |            | Optional analyzer model directory                                            |
+| `cache-dir`                 | path   |            | Optional cache directory for compiled artifacts                              |
+| `max-frames`                | int    | `12`       | Reserved sampling limit for future model-backed inference                    |
+| `target-width`              | int    | `960`      | Reserved downscale width for future model-backed inference                   |
+| `allow-codec-reorder`       | bool   | `true`     | Allow analyzer to reorder the configured video codec pool                    |
+| `allow-bitrate-adjustments` | bool   | `true`     | Allow analyzer to change bitrate multipliers / ceilings                      |
+| `allow-preset-adjustments`  | bool   | `true`     | Allow analyzer to override encoder preset                                    |
+| `allow-filter-adjustments`  | bool   | `true`     | Allow analyzer to add bounded FFmpeg filters                                 |
+| `allow-force-reencode`      | bool   | `true`     | Allow analyzer to force re-encode when copy would otherwise be selected      |
 
 ### OpenVINO notes
 
