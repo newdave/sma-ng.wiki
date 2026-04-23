@@ -22,3 +22,4 @@
 - [Troubleshooting](Troubleshooting)
 - [Mise Tasks](Mise-Tasks)
 - [API Reference](API-Reference)
+- [Migration Guide](Migration-Guide)
