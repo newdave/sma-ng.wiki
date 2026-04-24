@@ -14,7 +14,7 @@ python daemon.py \
   --port 8585 \
   --workers 4 \
   --api-key YOUR_SECRET_KEY \
-  --daemon-config config/autoProcess.yaml \
+  --daemon-config config/sma-ng.yml \
   --logs-dir logs/ \
   --ffmpeg-dir /usr/local/bin
 ```
@@ -26,7 +26,7 @@ All options can also be set via environment variables — see [Environment Varia
 | Flag                     | Default | Description                                                                                                                     |
 | ------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `--smoke-test`           |         | Run a dry-run option-generation check against all configs then exit. Safe pre-flight before systemd considers the unit started. |
-| `--job-timeout SECONDS`  | `0`     | Kill a conversion job after this many seconds (0 = no timeout). Also settable via `Daemon.job_timeout_seconds` in `autoProcess.yaml`.       |
+| `--job-timeout SECONDS`  | `0`     | Kill a conversion job after this many seconds (0 = no timeout). Also settable via `Daemon.job_timeout_seconds` in `sma-ng.yml`.       |
 | `--heartbeat-interval N` | `30`    | Seconds between PostgreSQL cluster heartbeat updates                                                                            |
 | `--stale-seconds N`      | `120`   | Seconds without a heartbeat before a node's running jobs are requeued                                                           |
 
@@ -71,7 +71,7 @@ Open `http://localhost:8585/` in a browser (redirects to `/dashboard`). Features
 | `POST` | `/webhook/sonarr`     | Yes  | Native Sonarr webhook endpoint (On Download/Upgrade)                    |
 | `POST` | `/webhook/radarr`     | Yes  | Native Radarr webhook endpoint (On Download/Upgrade)                    |
 | `POST` | `/cleanup`            | Yes  | Remove old jobs. Query: `?days=30`                                      |
-| `POST` | `/reload`             | Yes  | Reload `Daemon:` section in `autoProcess.yaml` without restarting                                 |
+| `POST` | `/reload`             | Yes  | Reload `Daemon:` section in `sma-ng.yml` without restarting                                 |
 | `POST` | `/restart`            | Yes  | Graceful restart. Query: `?node=<id>` for remote node (PostgreSQL)      |
 | `POST` | `/shutdown`           | Yes  | Graceful shutdown. Query: `?node=<id>` for remote node (PostgreSQL)     |
 | `POST` | `/jobs/<id>/requeue`  | Yes  | Requeue a specific failed job                                           |
@@ -111,7 +111,7 @@ curl -X POST http://localhost:8585/webhook/generic \
 curl -X POST http://localhost:8585/webhook/generic \
   -H "X-API-Key: SECRET" \
   -H "Content-Type: application/json" \
-  -d '{"path": "/path/to/movie.mkv", "config": "/custom/autoProcess.yaml"}'
+  -d '{"path": "/path/to/movie.mkv", "config": "/custom/sma-ng.yml"}'
 ```
 
 ---
@@ -122,13 +122,13 @@ API key priority order:
 
 1. `--api-key` CLI argument
 2. `SMA_DAEMON_API_KEY` environment variable
-3. `Daemon.api_key` in `autoProcess.yaml`
+3. `Daemon.api_key` in `sma-ng.yml`
 
 ```mermaid
 flowchart LR
     A["--api-key\nCLI flag"] -->|highest priority| V["Resolved\nAPI Key"]
     B["SMA_DAEMON_API_KEY\nenv var"] --> V
-    C["api_key\n`Daemon:` section in `autoProcess.yaml`"] --> V
+    C["api_key\n`Daemon:` section in `sma-ng.yml`"] --> V
     D["none\nauth disabled"] -->|lowest priority| V
     A -.->|overrides| B -.->|overrides| C -.->|overrides| D
 ```
@@ -149,7 +149,7 @@ Public endpoints (no auth required): `/`, `/dashboard`, `/admin`, `/health`, `/s
 
 ## Path-Based Configuration
 
-Configure the `Daemon:` section in `config/autoProcess.yaml` to route files by path, apply profiles, and set daemon runtime options.
+Configure the `Daemon:` section in `config/sma-ng.yml` to route files by path, apply profiles, and set daemon runtime options.
 
 ```yaml
 Daemon:
@@ -211,13 +211,12 @@ default_args: [--tv]
 
 `--workers` controls how many conversions run at the same time.
 
-- Jobs targeting the **same config** run up to `--workers` at a time; excess jobs queue
-- Jobs targeting **different configs** always run in parallel (up to `--workers` total)
+- Jobs run up to `--workers` at a time; excess jobs queue
 
 ```text
-Job 1: /TV/show1.mkv     -> autoProcess.tv.ini     [starts immediately]
-Job 2: /Movies/film1.mkv -> autoProcess.movies.yaml [starts immediately]
-Job 3: /TV/show2.mkv     -> autoProcess.tv.ini     [waits for Job 1 to finish]
+Job 1: /TV/show1.mkv     -> sma-ng.yml profile rq [starts immediately]
+Job 2: /Movies/film1.mkv -> sma-ng.yml profile lq [starts immediately]
+Job 3: /TV/show2.mkv     -> sma-ng.yml profile rq [waits for an available worker]
 ```
 
 Check active/waiting jobs: `curl http://localhost:8585/health`
@@ -230,9 +229,7 @@ Each config gets a separate rotating log file in `logs/` named after the config 
 
 | Config                             | Log File                         |
 | ---------------------------------- | -------------------------------- |
-| `config/autoProcess.yaml`           | `logs/autoProcess.log`           |
-| `config/autoProcess.tv.ini`        | `logs/autoProcess.tv.log`        |
-| `config/autoProcess.movies-4k.ini` | `logs/autoProcess.movies-4k.log` |
+| `config/sma-ng.yml` | `logs/sma-ng.log` |
 
 Rotation: 10MB max, 5 backups. Use `--logs-dir` to change the directory.
 
@@ -252,8 +249,7 @@ Returns an array of log file objects:
 
 ```json
 [
-  {"name": "autoProcess", "file": "/app/logs/autoProcess.log", "size": 102400, "mtime": "2024-04-19T12:34:56-04:00"},
-  {"name": "autoProcess.tv", "file": "/app/logs/autoProcess.tv.log", "size": 51200, "mtime": "2024-04-19T10:20:30-04:00"}
+  {"name": "sma-ng", "file": "/app/logs/sma-ng.log", "size": 102400, "mtime": "2024-04-19T12:34:56-04:00"}
 ]
 ```
 
@@ -367,7 +363,7 @@ bash scripts/sma-scan.sh /mnt/media/Movies --dry-run
 
 ## Recycle Bin Cleanup
 
-The daemon automatically purges old media files from every `recycle-bin` directory configured in any `autoProcess.yaml`. Two independent eviction triggers run once per hour:
+The daemon automatically purges old media files from every `recycle-bin` directory configured in any `sma-ng.yml`. Two independent eviction triggers run once per hour:
 
 | Trigger        | Key                        | Default | Behaviour                                                                       |
 | -------------- | -------------------------- | ------- | ------------------------------------------------------------------------------- |
@@ -408,7 +404,7 @@ stateDiagram-v2
 
 ## Job Persistence
 
-Jobs are stored in a PostgreSQL database configured via `SMA_DAEMON_DB_URL` or `db_url` in `Daemon:` section in `autoProcess.yaml`. The database provides restart recovery, job history, cluster coordination, and deduplication across nodes.
+Jobs are stored in a PostgreSQL database configured via `SMA_DAEMON_DB_URL` or `db_url` in `Daemon:` section in `sma-ng.yml`. The database provides restart recovery, job history, cluster coordination, and deduplication across nodes.
 
 ```bash
 curl http://localhost:8585/stats
@@ -434,7 +430,7 @@ For multi-node deployments, configure a shared PostgreSQL database so no two nod
 **Configure (priority order):**
 
 1. `SMA_DAEMON_DB_URL` environment variable
-2. `Daemon.db_url` in `autoProcess.yaml`
+2. `Daemon.db_url` in `sma-ng.yml`
 
 ```yaml
 Daemon:
@@ -534,7 +530,7 @@ All CLI flags (`--host`, `--port`, `--workers`, etc.) are preserved across resta
 | `SMA_DAEMON_HOST`       | Bind host (Docker default: `0.0.0.0`)                       |
 | `SMA_DAEMON_PORT`       | Port (Docker default: `8585`)                               |
 | `SMA_DAEMON_WORKERS`    | Number of concurrent workers (Docker default: `2`)          |
-| `SMA_DAEMON_CONFIG`     | Path to daemon config, normally `config/autoProcess.yaml`   |
+| `SMA_DAEMON_CONFIG`     | Path to daemon config, normally `config/sma-ng.yml`   |
 | `SMA_DAEMON_LOGS_DIR`   | Directory for per-config log files                          |
 
 `SMA_NODE_NAME` sets the explicit cluster node ID and is recommended for Docker and multi-node deployments.

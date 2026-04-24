@@ -12,7 +12,7 @@ It focuses on the minimum you need to understand to get a successful first run. 
 ## Requirements
 
 - Python 3.12+
-- FFmpeg (system install or via `ffmpeg_dir` in `Daemon:` section in `autoProcess.yaml`)
+- FFmpeg (system install or via `ffmpeg_dir` in `Daemon:` section in `sma-ng.yml`)
 - Python packages: `pip install -r setup/requirements.txt`
 
 Optional:
@@ -41,7 +41,7 @@ You can use it in two ways:
 Use `manual.py` first if:
 
 - you want to validate FFmpeg and codec behavior quickly
-- you are still tuning `autoProcess.yaml`
+- you are still tuning `sma-ng.yml`
 - you want the smallest possible first success
 
 Use `daemon.py` first if:
@@ -84,7 +84,7 @@ If you do not know the answers yet, start with:
 | `rq`    | Explicit regular-quality override        | EAC3/AAC          |
 | `lq`    | Lower bitrate, stereo-focused override   | AAC, stereo       |
 
-Use the `lq` profile for bandwidth-limited destinations. Route files to it via `Daemon.path_configs` in `autoProcess.yaml`:
+Use the `lq` profile for bandwidth-limited destinations. Route files to it via `Daemon.path_configs` in `sma-ng.yml`:
 
 ```yaml
 Daemon:
@@ -156,8 +156,8 @@ pip install -r setup/requirements.txt
 make config
 
 # Or copy sample and edit manually
-cp setup/autoProcess.yaml.sample config/autoProcess.yaml
-$EDITOR config/autoProcess.yaml
+cp setup/sma-ng.yml.sample config/sma-ng.yml
+$EDITOR config/sma-ng.yml
 
 # Test a conversion
 python manual.py -i /path/to/file.mkv -a
@@ -169,7 +169,7 @@ python daemon.py --host 0.0.0.0 --port 8585
 If FFmpeg is not on `PATH`, either:
 
 - install it system-wide, or
-- point `ffmpeg` and `ffprobe` in `config/autoProcess.yaml` to the correct binaries
+- point `ffmpeg` and `ffprobe` in `config/sma-ng.yml` to the correct binaries
 
 ### With Docker Compose
 
@@ -248,14 +248,14 @@ The normal bootstrap path generates these files:
 
 | File                        | Purpose                                         |
 | --------------------------- | ----------------------------------------------- |
-| `config/autoProcess.yaml` | Main conversion config, profiles, and daemon settings |
+| `config/sma-ng.yml` | Main conversion config, profiles, and daemon settings |
 | `config/daemon.env`       | Optional daemon environment variables                |
 
 You can operate successfully with only:
 
-- `config/autoProcess.yaml`
+- `config/sma-ng.yml`
 
-Use the `Daemon:` section in `config/autoProcess.yaml` when routing different paths, enabling PostgreSQL-backed clustered mode, using path rewrites, or scheduling directory scans.
+Use the `Daemon:` section in `config/sma-ng.yml` when routing different paths, enabling PostgreSQL-backed clustered mode, using path rewrites, or scheduling directory scans.
 
 ## Minimum Config to Review
 
@@ -383,8 +383,8 @@ python manual.py -i /path/to/file.mkv -oo
 # List supported codecs
 python manual.py -cl
 
-# Use alternate config file
-python manual.py -i /path/to/file.mkv -a -c config/autoProcess.movies4k.yaml
+# Use a named profile from the config file
+python manual.py -i /path/to/file.mkv -a -c config/sma-ng.yml --profile rq
 
 # Force re-encode even if format matches
 python manual.py -i /path/to/file.mp4 -a -fc
@@ -416,7 +416,7 @@ python manual.py -i /path/to/file.mkv -oo
 python manual.py -i /path/to/file.mkv -a -nm -nc -nd
 
 # Force software-style baseline testing by using a software codec config
-python manual.py -i /path/to/file.mkv -a -c config/autoProcess.yaml
+python manual.py -i /path/to/file.mkv -a -c config/sma-ng.yml
 ```
 
 ### All Flags
@@ -464,7 +464,7 @@ input:    The.Matrix.1999.mkv
 subtitle: The.Matrix.1999.eng.srt
 ```
 
-Language rules from `autoProcess.yaml` apply — subtitles for non-whitelisted languages are ignored.
+Language rules from `sma-ng.yml` apply — subtitles for non-whitelisted languages are ignored.
 
 ---
 
@@ -486,7 +486,7 @@ python daemon.py \
   --port 8585 \
   --workers 2 \
   --api-key YOUR_SECRET_KEY \
-  --daemon-config config/autoProcess.yaml \
+  --daemon-config config/sma-ng.yml \
   --logs-dir logs
 ```
 

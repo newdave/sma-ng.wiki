@@ -1,8 +1,8 @@
 # Configuration Reference
 
-Configuration lives in `config/autoProcess.yaml` (YAML format). Copy from `setup/autoProcess.yaml.sample` or generate it with `make config` or `mise run config:generate`.
+Configuration lives in `config/sma-ng.yml` (YAML format). Copy from `setup/sma-ng.yml.sample` or generate it with `make config` or `mise run config:generate`.
 
-On first startup, if `autoProcess.yaml` is missing and a sibling `autoProcess.yaml` exists, SMA-NG migrates the INI file to YAML and keeps the original as `autoProcess.yaml.bak`.
+On first startup, if `sma-ng.yml` is missing and a legacy sibling `autoProcess.ini` exists, SMA-NG migrates the INI file to YAML and keeps the original as `autoProcess.ini.bak`.
 
 Override path via `SMA_CONFIG` environment variable.
 
@@ -143,7 +143,7 @@ Analyzer:
 
 - Install the optional runtime with `pip install -r setup/requirements-openvino.txt` or `pip install .[openvino]`
 - If `device = NPU` (or `AUTO:NPU,...`) is configured and the runtime reports no NPU, SMA-NG logs a warning and falls back to normal planning instead of failing the entire job
-- Analyzer recommendations are intentionally bounded and local to the current job; they do not mutate your saved `autoProcess.yaml`
+- Analyzer recommendations are intentionally bounded and local to the current job; they do not mutate your saved `sma-ng.yml`
 
 ---
 
