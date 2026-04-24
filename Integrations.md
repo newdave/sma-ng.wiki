@@ -18,13 +18,13 @@ SMA-NG extracts `episodeFile.path`, `series.tvdbId`, and episode numbers from th
 
 **Custom script:** Suitable when SMA-NG runs locally alongside Sonarr (not in a container).
 
-1. Set API credentials in `[Sonarr]` section of `autoProcess.ini`
+1. Set API credentials in `[Sonarr]` section of `autoProcess.yaml`
 2. In Sonarr: **Settings → Connect → Add Custom Script**
    - On Download/Import: Yes, On Upgrade: Yes
    - Path: `/bin/bash`
    - Arguments: full path to `triggers/media_managers/sonarr.sh`
 
-**Per-instance config override:** Set `SMA_CONFIG` in Sonarr's environment (Settings → General → Environment Variables) to force a specific config file, useful when Sonarr imports to a staging path that doesn't match `path_configs` prefixes in `daemon.json`:
+**Per-instance config override:** Set `SMA_CONFIG` in Sonarr's environment (Settings → General → Environment Variables) to force a specific config file, useful when Sonarr imports to a staging path that doesn't match `path_configs` prefixes in `Daemon:` section in `autoProcess.yaml`:
 
 ```bash
 SMA_CONFIG=/opt/sma/config/autoProcess.tv.ini
@@ -46,7 +46,7 @@ SMA-NG extracts `movieFile.path` and `movie.tmdbId` (or `imdbId` as fallback) an
 
 **Custom script:** Suitable when SMA-NG runs locally alongside Radarr.
 
-1. Set API credentials in `[Radarr]` section of `autoProcess.ini`
+1. Set API credentials in `[Radarr]` section of `autoProcess.yaml`
 2. In Radarr: **Settings → Connect → Add Custom Script**
    - On Download/Import: Yes, On Upgrade: Yes
    - Path: `/bin/bash`
@@ -82,12 +82,14 @@ apikey = jkl012
 
 When `manual.py` processes `/mnt/media/Movies/4K/film.mp4`, it matches `Radarr-4K` (longest prefix) and triggers a rescan on that instance.
 
+The sample config also includes commented examples directly under the primary `[Sonarr]` and `[Radarr]` sections so the intended grouping is visible in-place.
+
 ### Plex
 
 Configure `[Plex]` section. SMA-NG refreshes the matching library section after conversion. Use `path-mapping` if Plex sees files at different mount points.
 
 1. Disable automatic library scanning in Plex to prevent Plex from scanning files mid-conversion
-2. Set host, token, and `refresh = true` in `[Plex]`
+2. Connect directly to the Plex server using its local hostname or IP on port `32400` (or your custom port) and set `token` plus `refresh = true` in `[Plex]`
 
 ### Integration Flow
 
@@ -124,7 +126,7 @@ In **Settings → Extension Scripts**, add `triggers/usenet/nzbget.sh`. Configur
 
 ### SABnzbd
 
-In **Settings → Folders → Scripts Folder**, point to `triggers/usenet/`. Set `sabnzbd.sh` as the category script. Configure `[SABNZBD]` section in `autoProcess.ini`.
+In **Settings → Folders → Scripts Folder**, point to `triggers/usenet/`. Set `sabnzbd.sh` as the category script. Configure `[SABNZBD]` section in `autoProcess.yaml`.
 
 ### qBittorrent
 

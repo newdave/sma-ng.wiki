@@ -1,9 +1,8 @@
 # Migrating from sickbeard_mp4_automator to SMA-NG
 
-SMA-NG is a quasi-fork of [sickbeard_mp4_automator](https://github.com/mdhiggins/sickbeard_mp4_automator) (the
-original SMA). It shares the same core goals — convert media files to MP4 with FFmpeg and tag them with TMDB
-metadata — but has been substantially re-architected. This page covers the differences you will encounter when
-migrating.
+SMA-NG is a quasi-fork of [sickbeard_mp4_automator](https://github.com/mdhiggins/sickbeard_mp4_automator) (the original SMA).
+It shares the same core goals — convert media files to MP4 with FFmpeg and tag them with TMDB metadata — but has been
+substantially re-architected. This guide covers the differences you will encounter when migrating.
 
 ---
 
@@ -28,8 +27,7 @@ migrating.
 
 ### Python
 
-SMA-NG requires **Python 3.12 or later**. If your existing install uses an older Python 3.x version,
-upgrade first.
+SMA-NG requires **Python 3.12 or later**. If your existing install uses an older Python 3.x version, upgrade first.
 
 ```bash
 python3 --version   # must be 3.12+
@@ -42,7 +40,7 @@ The original SMA used a bare `pip install`. SMA-NG recommends a virtual environm
 ```bash
 # Recommended: use mise
 mise install
-mise run install
+mise run setup:deps
 
 # Manual: venv + pip
 python3 -m venv venv
@@ -54,8 +52,7 @@ pip install -r setup/requirements.txt
 
 ## Architecture and Process Flow
 
-The most significant change is the shift from synchronous Python scripts to an asynchronous HTTP daemon with a
-job queue.
+The most significant change is the shift from synchronous Python scripts to an asynchronous HTTP daemon with a job queue.
 
 ### Original flow — synchronous, blocking
 
@@ -110,7 +107,7 @@ python daemon.py --host 0.0.0.0 --port 8585 --workers 4 --api-key YOUR_SECRET_KE
 
 ## Configuration File Changes
 
-The config file is still named `autoProcess.ini` and lives in `config/`. Copy from `setup/autoProcess.ini.sample`.
+The config file is still named `autoProcess.yaml` and lives in `config/`. Copy from `setup/autoProcess.yaml.sample`.
 
 ### Removed sections
 
@@ -137,17 +134,17 @@ These sections no longer exist in SMA-NG. Remove them from your config.
 
 ### `[Video]` — key changes
 
-| Original key                  | SMA-NG key           | Notes                                                                                         |
-| ----------------------------- | -------------------- | --------------------------------------------------------------------------------------------- |
-| `video-codec` _(legacy name)_ | `codec`              | Deprecated name is still accepted at startup with a warning; rename it                        |
-| `crf` _(single integer)_      | `crf-profiles`       | Now multi-tier: `src_kbps:quality:target_rate:max_rate`; multiple profiles separated by `,`   |
-| _(none)_                      | `gpu`                | Hardware accelerator selector: `qsv`, `nvenc`, `vaapi`, `videotoolbox`, or blank for software |
-| _(none)_                      | `crf-profiles-hd`    | Separate quality-tier profile applied to 4K and larger content                                |
-| _(none)_                      | `b-frames`           | B-frame depth passed to the encoder                                                           |
-| _(none)_                      | `ref-frames`         | Reference frame count passed to the encoder                                                   |
-| _(none)_                      | `look-ahead-depth`   | Encoder lookahead depth                                                                       |
-| _(none)_                      | `dynamic-parameters` | Auto-fill codec parameters by reading frame data at runtime                                   |
-| _(none)_                      | `bitrate-ratio`      | Per-source-codec bitrate multiplier dict, e.g. `h264:0.65, hevc:0.85`                         |
+| Original key                  | SMA-NG key           | Notes                                                                                                |
+| ----------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------- |
+| `video-codec` _(legacy name)_ | `codec`              | Deprecated name is still accepted at startup with a warning; rename it                               |
+| `crf` _(single integer)_      | `crf-profiles`       | Now a multi-tier format: `src_kbps:quality:target_rate:max_rate`; multiple profiles separated by `,` |
+| _(none)_                      | `gpu`                | Hardware accelerator selector: `qsv`, `nvenc`, `vaapi`, `videotoolbox`, or blank for software        |
+| _(none)_                      | `crf-profiles-hd`    | Separate quality-tier profile applied to 4K and larger content                                       |
+| _(none)_                      | `b-frames`           | B-frame depth passed to the encoder                                                                  |
+| _(none)_                      | `ref-frames`         | Reference frame count passed to the encoder                                                          |
+| _(none)_                      | `look-ahead-depth`   | Encoder lookahead depth                                                                              |
+| _(none)_                      | `dynamic-parameters` | Auto-fill codec parameters by reading frame data at runtime                                          |
+| _(none)_                      | `bitrate-ratio`      | Per-source-codec bitrate multiplier dict, e.g. `h264:0.65, hevc:0.85`                                |
 
 #### `crf` migration example
 
@@ -175,7 +172,7 @@ crf-profiles-hd = 0:22:20M:30M, 15000:21:25M:50M
 
 ### `[HDR]` — new keys
 
-`[HDR]` exists in the original but SMA-NG adds the same encoder-tuning keys present in `[Video]`:
+`[HDR]` exists in the original but SMA-NG adds the same encoder-tuning keys added to `[Video]`:
 `b-frames`, `ref-frames`, `look-ahead-depth`.
 
 ### `[Audio]` — deprecated keys replaced by sorting
@@ -204,8 +201,7 @@ New keys in `[Audio]` with no original equivalent:
 | Always active when `codec` is set | Requires `enabled = True` to activate                    |
 | `move-after` key _(deprecated)_   | Removed; use `[Audio.Sorting]` position ordering instead |
 
-If you previously relied on Universal Audio being always-on, add `enabled = True` to your `[Universal Audio]`
-section.
+If you previously relied on Universal Audio being always-on, add `enabled = True` to your `[Universal Audio]` section.
 
 ### `[Subtitle.Sorting]` — new key
 
@@ -215,8 +211,8 @@ section.
 
 ### Downloader sections — removed Sickbeard/Sickrage labels
 
-All four downloader sections (`[SABNZBD]`, `[Deluge]`, `[qBittorrent]`, `[uTorrent]`) previously had keys for
-routing completed downloads to Sickbeard and Sickrage. These keys have been removed.
+All four downloader sections (`[SABNZBD]`, `[Deluge]`, `[qBittorrent]`, `[uTorrent]`) previously had keys
+for routing completed downloads to Sickbeard and Sickrage. These keys have been removed.
 
 | Removed key          | Affected sections                         |
 | -------------------- | ----------------------------------------- |
@@ -253,11 +249,11 @@ instance handles which directories. The original single-instance config still wo
 
 ### Sonarr and Radarr
 
-| Original                                         | SMA-NG                                                                        |
-| ------------------------------------------------ | ----------------------------------------------------------------------------- |
-| Custom Script: `postSonarr.py` / `postRadarr.py` | **Native webhook** (recommended): `POST /webhook/sonarr` or `/webhook/radarr` |
-| —                                                | **Or** bash trigger: `triggers/media_managers/sonarr.sh`                      |
-| Ran inline before Sonarr imported the file       | Jobs queued and run asynchronously; rescan triggered after completion         |
+| Original                                                    | SMA-NG                                                                        |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Custom Script connection: `postSonarr.py` / `postRadarr.py` | **Native webhook** (recommended): `POST /webhook/sonarr` or `/webhook/radarr` |
+| —                                                           | **Or** bash trigger script: `triggers/media_managers/sonarr.sh`               |
+| Ran inline before Sonarr imported the file                  | Jobs queued and run asynchronously; Sonarr/Radarr rescanned after completion  |
 
 #### Setting up native webhooks (recommended)
 
@@ -314,14 +310,14 @@ The following media managers are **not supported** in SMA-NG and have no migrati
 
 ## Daemon Configuration (new concept)
 
-SMA-NG adds `daemon.json` (copy from `setup/daemon.json.sample`) for daemon-specific settings.
-This file is separate from `autoProcess.ini`.
+SMA-NG adds `Daemon:` section in `autoProcess.yaml` (copy from `setup/autoProcess.yaml.sample`) for daemon-specific settings.
+This file is separate from `autoProcess.yaml`.
 
 Key options:
 
 | Key                   | Description                                                                  |
 | --------------------- | ---------------------------------------------------------------------------- |
-| `default_config`      | Path to the fallback `autoProcess.ini`                                       |
+| `default_config`      | Path to the fallback `autoProcess.yaml`                                       |
 | `api_key`             | Authentication key for the HTTP API                                          |
 | `db_url`              | PostgreSQL connection URL for distributed/multi-node mode                    |
 | `path_configs`        | List of `{path, config, default_args}` entries for path-based config routing |
@@ -336,11 +332,11 @@ Instead of one config for all content, you can route different paths to differen
 
 ```json
 {
-  "default_config": "/config/autoProcess.ini",
+  "default_config": "/config/autoProcess.yaml",
   "path_configs": [
-    { "path": "/media/TV/4K",     "config": "/config/autoProcess.rq.ini", "default_args": ["--tv"] },
-    { "path": "/media/Movies/4K", "config": "/config/autoProcess.rq.ini", "default_args": ["--movie"] },
-    { "path": "/media/Kids",      "config": "/config/autoProcess.lq.ini", "default_args": ["--tv"] }
+    { "path": "/media/TV/4K",     "config": "/config/autoProcess.yaml profile rq", "default_args": ["--tv"] },
+    { "path": "/media/Movies/4K", "config": "/config/autoProcess.yaml profile rq", "default_args": ["--movie"] },
+    { "path": "/media/Kids",      "config": "/config/autoProcess.yaml profile lq", "default_args": ["--tv"] }
   ]
 }
 ```
@@ -374,18 +370,18 @@ The container image is published at `ghcr.io/newdave/sma-ng:latest`.
 
 ## New Features Not in the Original
 
-| Feature                              | Description                                                                           |
-| ------------------------------------ | ------------------------------------------------------------------------------------- |
-| Hardware acceleration auto-detection | `make detect-gpu` or `mise run detect-gpu` identifies available GPU encoders          |
-| Multi-quality config profiles        | Three bundled profiles: `autoProcess.ini`, `autoProcess.rq.ini`, `autoProcess.lq.ini` |
-| OpenVINO Analyzer                    | Optional `[Analyzer]` section for content-aware encoding decisions                    |
-| File renaming templates              | `[Naming]` section with Sonarr/Radarr-style `{token}` templates                       |
-| Recycle bin                          | `recycle-bin` key copies originals before deletion                                    |
-| Per-config rotating logs             | Each config gets its own log file in `logs/`; rotates at 10 MB                        |
-| Job queue REST API                   | `/jobs`, `/health`, `/status`, `/stats` endpoints for monitoring                      |
-| Scheduled background scanning        | `scan_paths` in `daemon.json` periodically scans directories for unprocessed files    |
-| Graceful shutdown and restart        | `POST /shutdown` and `POST /restart` drain active jobs before stopping                |
-| PostgreSQL clustering                | Optional `db_url` for multi-node distributed mode                                     |
+| Feature | Description |
+| --- | --- |
+| Hardware acceleration auto-detection | `make detect-gpu` or `mise run config:gpu` identifies available GPU encoders |
+| Multi-quality config profiles | Three bundled profiles: `autoProcess.yaml`, `autoProcess.yaml profile rq`, `autoProcess.yaml profile lq` |
+| OpenVINO Analyzer | Optional `[Analyzer]` section for content-aware encoding decisions |
+| File renaming templates | `[Naming]` section with Sonarr/Radarr-style `{token}` templates |
+| Recycle bin | `recycle-bin` key copies originals before deletion |
+| Per-config rotating logs | Each config gets its own log file in `logs/`; rotates at 10 MB |
+| Job queue REST API | `/jobs`, `/health`, `/status`, `/stats` endpoints for monitoring |
+| Scheduled background scanning | `scan_paths` in `Daemon:` section in `autoProcess.yaml` periodically scans directories for unprocessed files |
+| Graceful shutdown and restart | `POST /shutdown` and `POST /restart` drain active jobs before stopping |
+| PostgreSQL clustering | Optional `db_url` for multi-node distributed mode |
 
 ---
 
@@ -394,9 +390,9 @@ The container image is published at `ghcr.io/newdave/sma-ng:latest`.
 Work through these steps in order.
 
 1. **Upgrade Python** to 3.12+ if needed.
-2. **Install dependencies** via `mise run install` or `pip install -r setup/requirements.txt`.
-3. **Copy the config sample**: `cp setup/autoProcess.ini.sample config/autoProcess.ini`.
-4. **Port your settings** from the old `autoProcess.ini`:
+2. **Install dependencies** via `mise run setup:deps` or `pip install -r setup/requirements.txt`.
+3. **Copy the config sample**: `cp setup/autoProcess.yaml.sample config/autoProcess.yaml`.
+4. **Port your settings** from the old `autoProcess.yaml`:
    - Remove `[Sickbeard]` and `[Sickrage]` sections.
    - Remove all `sickbeard-*` and `sickrage-*` keys from downloader sections.
    - Rename `video-codec` to `codec` in `[Video]` if present.
@@ -404,7 +400,7 @@ Work through these steps in order.
    - Replace deprecated `prefer-more-channels` / `default-more-channels` with `[Audio.Sorting]` entries.
    - Add `enabled = True` to `[Universal Audio]` if you used universal audio previously.
 5. **Detect your GPU**: `make detect-gpu` and set `gpu =` in `[Video]` if hardware acceleration is available.
-6. **Copy the daemon config sample**: `cp setup/daemon.json.sample config/daemon.json` and configure paths.
+6. **Copy the daemon config sample**: `cp setup/autoProcess.yaml.sample config/autoProcess.yaml` and configure paths.
 7. **Start the daemon**: `python daemon.py --host 0.0.0.0 --port 8585 --workers 2`.
 8. **Update Sonarr / Radarr**:
    - Add a Webhook connection pointing to `http://<host>:8585/webhook/sonarr` (or `radarr`).
@@ -416,8 +412,8 @@ Work through these steps in order.
 
 ## Further Reading
 
-- [Getting Started](Getting-Started) — installation and first-run walkthrough
-- [Configuration](Configuration) — complete `autoProcess.ini` reference
-- [Daemon Mode](Daemon-Mode) — daemon options, API, clustering
-- [Integrations](Integrations) — Sonarr, Radarr, and download client setup
-- [Hardware Acceleration](Hardware-Acceleration) — GPU configuration guide
+- [Getting Started](getting-started.md) — installation and first-run walkthrough
+- [Configuration](configuration.md) — complete `autoProcess.yaml` reference
+- [Daemon Mode](daemon.md) — daemon options, API, clustering
+- [Integrations](integrations.md) — Sonarr, Radarr, and download client setup
+- [Hardware Acceleration](hardware-acceleration.md) — GPU configuration guide

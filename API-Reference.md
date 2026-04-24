@@ -17,7 +17,7 @@ X-API-Key: YOUR_SECRET_KEY
 Authorization: Bearer YOUR_SECRET_KEY
 ```
 
-Configure via `--api-key`, `SMA_DAEMON_API_KEY`, or `api_key` in `daemon.json`.
+Configure via `--api-key`, `SMA_DAEMON_API_KEY`, or `api_key` in `Daemon:` section in `autoProcess.yaml`.
 
 ---
 
@@ -78,13 +78,13 @@ Content-Type: text/plain
 **Request — JSON with config override:**
 
 ```json
-{"path": "/path/to/movie.mkv", "config": "/custom/autoProcess.ini"}
+{"path": "/path/to/movie.mkv", "config": "/custom/autoProcess.yaml"}
 ```
 
 **Response `202`:**
 
 ```json
-{"status": "queued", "job_id": 42, "path": "/path/to/movie.mkv", "config": "config/autoProcess.ini"}
+{"status": "queued", "job_id": 42, "path": "/path/to/movie.mkv", "config": "config/autoProcess.yaml"}
 ```
 
 ### `POST /webhook/sonarr`
@@ -222,7 +222,7 @@ Poll for new log entries after a byte offset. Use `file_size` from each response
 
 ### `POST /reload`
 
-Reload `daemon.json` configuration without restarting workers or active conversions.
+Reload `Daemon:` section in `autoProcess.yaml` configuration without restarting workers or active conversions.
 
 ### `POST /restart`
 

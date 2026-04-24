@@ -4,12 +4,12 @@ SMA-NG supports hardware-accelerated video encoding via FFmpeg. The `gpu` settin
 
 ## GPU Auto-Detection
 
-`make config` (or `mise run config`) auto-detects the GPU and writes the correct value to `autoProcess.ini`:
+`make config` and `mise run config:generate` call the same generator, auto-detect the GPU the same way, and write the correct value to the generated `autoProcess*.ini` profiles:
 
 - macOS → `videotoolbox`
 - NVIDIA GPU (detected via `nvidia-smi`) → `nvenc`
 - Intel iGPU (detected via `/sys/module/i915` or `vainfo`) → `qsv`
-- Generic VA-API device (`/dev/dri/renderD128`) → `vaapi`
+- Generic VA-API device (typically `/dev/dri/renderD128`) → `vaapi`
 - Fallback → software
 
 ```bash
@@ -46,7 +46,7 @@ ref-frames = 4
 
 Supported QSV codecs: `h264qsv`, `h265qsv`, `av1qsv`, `vp9qsv`
 
-`codec-parameters` accepts raw FFmpeg encoder flags. The defaults in `setup/autoProcess.ini.sample` enable QSV low-power mode and extended rate control (`-low_power 1 -async_depth 1 -extbrc 1`). These are automatically cleared at runtime when `gpu` is not `qsv`.
+`codec-parameters` accepts raw FFmpeg encoder flags. The defaults in `setup/autoProcess.yaml.sample` enable QSV low-power mode and extended rate control (`-low_power 1 -async_depth 1 -extbrc 1`). These are automatically cleared at runtime when `gpu` is not `qsv`.
 
 ---
 
@@ -104,4 +104,51 @@ At daemon startup, SMA-NG probes each unique config's hardware encoder to verify
 
 This runs in the background and does not delay accepting connections.
 
-Use `python daemon.py --smoke-test` to verify that all configured `autoProcess.ini` files load cleanly before starting the server.
+Use `python daemon.py --smoke-test` to verify that all configured `autoProcess.yaml` files load cleanly before starting the server.
+
+## Docker Intel/VAAPI Troubleshooting
+
+If you see errors like:
+
+```text
+[VAAPI] No VA display found for device /dev/dri/renderD128
+Failed to set value '/dev/dri/renderD128' for option 'qsv_device'
+Error parsing global options: Invalid argument
+```
+
+check the following:
+
+1. Start an Intel profile so `/dev/dri` is mounted:
+
+```bash
+docker compose --profile intel up -d
+# or, with bundled PostgreSQL:
+docker compose --profile intel-pg up -d
+```
+
+1. Verify VAAPI visibility inside the container:
+
+```bash
+docker compose exec sma-intel vainfo
+```
+
+1. Ensure the container uses Intel's VAAPI driver (`iHD`):
+
+```yaml
+environment:
+  - LIBVA_DRIVER_NAME=iHD
+```
+
+1. Confirm your config/backend alignment:
+
+- `gpu = qsv` should use QSV codecs (`h264qsv`, `h265qsv`, `av1qsv`, `vp9qsv`)
+- `gpu = vaapi` should use VAAPI codecs (`h264vaapi`, `h265vaapi`, `av1vaapi`)
+
+1. On KVM or Proxmox guests using Intel SR-IOV, verify the guest-visible DRI topology.
+
+- The usable Intel VF may appear as `card1` with `renderD128`, or as higher-numbered render nodes, depending on the guest.
+- The Intel Docker Compose profiles mount the whole `/dev/dri` tree so FFmpeg and VAAPI can see the matching `card*` and `renderD*` nodes together.
+- If `card*` is owned by the host `video` group, set `VIDEO_GID` in `docker/.env` so the container can open the DRM node during `vainfo` and QSV initialization.
+- Validate inside the guest first with `ls -l /dev/dri`, then inside the container with `docker compose exec sma-intel vainfo`.
+
+The official Docker image now includes `vainfo` and VAAPI userspace drivers to simplify diagnostics.

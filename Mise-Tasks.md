@@ -62,7 +62,7 @@ After installing, run `mise install` once in the repo root to activate the pinne
 | -------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `mise run config:gpu`      | Detect the available GPU type (`nvenc`, `qsv`, `vaapi`, `videotoolbox`, or `software`)                    |
 | `mise run config:generate` | Generate `config/` ini files with GPU auto-detection (override with `GPU=nvenc mise run config:generate`) |
-| `mise run config:audit`    | Audit local `autoProcess.ini` files against the sample and `daemon.json`                                  |
+| `mise run config:audit`    | Audit local `autoProcess.yaml` files against the sample and `Daemon:` section in `autoProcess.yaml`                                  |
 | `mise run daemon:smoke`    | Run daemon smoke-test config validation and exit                                                          |
 
 ---
