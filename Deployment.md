@@ -73,6 +73,12 @@ mise run deploy:restart
 # only the SMA service for each configured profile
 mise run deploy:docker
 
+# Optional: stop Docker services on one host
+HOST=user@server1.example.com mise run deploy:dockerstop
+
+# Optional: stop Docker services on multiple hosts
+HOSTS="user@server1.example.com user@server2.example.com" mise run deploy:dockerstop
+
 # Optional: restart or recreate bundled PostgreSQL on hosts using *-pg profiles
 mise run pg:restart
 mise run pg:recreate
@@ -104,6 +110,9 @@ For each remote host:
 | `pg:restart`     | Restart bundled PostgreSQL on hosts whose `DOCKER_PROFILE` ends in `-pg`                                                                  |
 | `pg:recreate`    | Stop bundled PostgreSQL, remove its Docker volume, and recreate it on hosts whose `DOCKER_PROFILE` ends in `-pg`                          |
 | `deploy:exec`    | Run an arbitrary mise task on all hosts (`REMOTE_TASK=test mise run deploy:exec`)                                                         |
+
+Additional Docker lifecycle helper: `deploy:dockerstop` (alias: `deploy:docker:stop`) stops
+services for selected hosts using each host's configured `DOCKER_PROFILE`.
 
 The Docker-specific deploy tasks require `DOCKER_PROFILE` to be set per host (or in `[deploy]`) in `setup/.local.ini`. The PostgreSQL lifecycle tasks skip hosts that are not using one of the bundled `*-pg` profiles.
 

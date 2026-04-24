@@ -38,12 +38,13 @@ Open `http://localhost:8585/` in a browser (redirects to `/dashboard`). Features
 
 - Real-time job statistics and status
 - Active/waiting job panels with per-worker progress
-- Cluster node status (PostgreSQL mode — shows all nodes with active jobs, uptime, and remote restart/shutdown buttons)
+- Cluster node status (PostgreSQL mode — includes approval state and last command audit details)
 - Config mapping overview
 - Filterable job history table with requeue/cancel actions
 - Submit Job form with path autocomplete (config prefixes, recent jobs, live filesystem browsing)
 - Job priority controls
 - Log viewer: browse, filter, and live-tail per-config log files
+- Admin node controls for approve/reject/restart/shutdown/delete
 
 ---
 
@@ -79,6 +80,10 @@ Open `http://localhost:8585/` in a browser (redirects to `/dashboard`). Features
 | `POST` | `/jobs/requeue`       | Yes  | Requeue all failed jobs. Query: `?config=...` to filter                 |
 | `POST` | `/scan/filter`        | Yes  | Filter unscanned paths (large lists). Body: `{"paths": [...]}`          |
 | `POST` | `/scan/record`        | Yes  | Mark paths as scanned. Body: `{"paths": [...]}`                         |
+
+Node admin API route:
+
+- `POST /admin/nodes/<node_id>/<action>` where action is one of `approve`, `reject`, `restart`, `shutdown`, `delete`
 
 ---
 
@@ -449,6 +454,13 @@ SMA_DAEMON_DB_URL=postgresql://sma:password@db-host:5432/sma
 
 **Cluster status:** The `/status` endpoint returns all nodes with their active jobs, worker count, uptime, and last-seen time. The dashboard shows this as a Cluster Nodes panel.
 
+Node approval is enforced in distributed mode:
+
+- New nodes start as `pending` and do not claim jobs.
+- Admin users can approve or reject nodes from `/admin` (or the node admin API route).
+- Rejected and pending nodes continue heartbeating but cannot process media.
+- Approved nodes can receive queued restart/shutdown commands, recorded with request metadata.
+
 ```mermaid
 graph LR
     subgraph NodeA["Node A (sma-ng-host1)"]
@@ -468,11 +480,9 @@ graph LR
     PG -->|stale detection → requeue orphaned jobs| W2
 ```
 
-When running clustered daemons in Docker, make sure each daemon container has
-a unique hostname / node ID. The bundled compose file derives daemon hostnames
-from the Docker host hostname as `sma-ng-${HOSTNAME}`; if you run multiple
-daemon containers on one machine, override those hostnames so the nodes do not
-overwrite each other in cluster status.
+When running clustered daemons in Docker, make sure each daemon instance has a
+unique `SMA_NODE_NAME` in `daemon.env`. The daemon uses that value directly as
+its cluster node ID, so nodes do not overwrite each other in cluster status.
 
 **Remote restart/shutdown:** Use the dashboard buttons or API with `?node=<id>`:
 
@@ -531,3 +541,5 @@ All CLI flags (`--host`, `--port`, `--workers`, etc.) are preserved across resta
 | `SMA_DAEMON_WORKERS`    | Number of concurrent workers (Docker default: `2`)          |
 | `SMA_DAEMON_CONFIG`     | Path to `daemon.json`                                       |
 | `SMA_DAEMON_LOGS_DIR`   | Directory for per-config log files                          |
+
+`SMA_NODE_NAME` sets the explicit cluster node ID and is recommended for Docker and multi-node deployments.

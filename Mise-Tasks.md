@@ -73,6 +73,7 @@ After installing, run `mise install` once in the repo root to activate the pinne
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `mise run deploy:check`      | Verify `setup/.local.ini` exists and `DEPLOY_HOSTS` is set                                                                     |
 | `mise run deploy:setup`      | First-time host prep: SSH key, apt deps, deploy dir, systemd install                                                           |
+| `mise run deploy:mise`       | Sync the local `.mise/` deploy control plane to all hosts                                                                      |
 | `mise run deploy:sync`       | Sync code, install dependencies, and reload systemd on all hosts                                                               |
 | `mise run config:roll`       | Roll configs to remote hosts: create missing files, merge new keys, stamp credentials                                          |
 | `mise run deploy:restart`    | Gracefully shut down `sma-daemon` on all hosts, then restart via systemctl                                                     |
@@ -86,7 +87,15 @@ After installing, run `mise install` once in the repo root to activate the pinne
 | `mise run systemd:restart`   | Restart the local `sma-daemon` systemd service immediately                                                                     |
 | `mise run systemd:uninstall` | Disable and remove the local `sma-daemon` systemd service                                                                      |
 
-The Docker-specific deploy tasks require `DOCKER_PROFILE` to be set in `setup/.local.ini` either globally under `[deploy]` or per host section. `pg:recreate` is intentionally destructive: it removes the bundled `sma-pgdata` volume before recreating PostgreSQL.
+Additional Docker lifecycle helper: `mise run deploy:dockerstop` (alias: `deploy:docker:stop`) stops
+services for selected hosts using each host's configured `DOCKER_PROFILE`. Use `HOST=<host>`
+for one node or `HOSTS="<host1> <host2>"` for multiple nodes.
+
+All remote-facing deploy/config tasks depend on `deploy:mise`, so the remote `.mise/`
+control plane is refreshed before those wrappers run. The Docker-specific deploy tasks
+require `DOCKER_PROFILE` to be set in `setup/.local.ini` either globally under `[deploy]`
+or per host section. `pg:recreate` is intentionally destructive: it removes the bundled
+`sma-pgdata` volume before recreating PostgreSQL.
 
 ---
 
