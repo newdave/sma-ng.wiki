@@ -71,7 +71,7 @@ After installing, run `mise install` once in the repo root to activate the pinne
 
 | Command                      | Description                                                                                                                    |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `mise run deploy:check`      | Verify `setup/.local.ini` exists and `DEPLOY_HOSTS` is set                                                                     |
+| `mise run deploy:check`      | Verify `setup/.local.yml` exists and `DEPLOY_HOSTS` is set                                                                     |
 | `mise run deploy:setup`      | First-time host prep: SSH key, apt deps, deploy dir, systemd install                                                           |
 | `mise run deploy:mise`       | Sync the local `.mise/` deploy control plane to all hosts                                                                      |
 | `mise run deploy:sync`       | Sync code, install dependencies, and reload systemd on all hosts                                                               |
@@ -93,8 +93,8 @@ for one node or `HOSTS="<host1> <host2>"` for multiple nodes.
 
 All remote-facing deploy/config tasks depend on `deploy:mise`, so the remote `.mise/`
 control plane is refreshed before those wrappers run. The Docker-specific deploy tasks
-require `DOCKER_PROFILE` to be set in `setup/.local.ini` either globally under `[deploy]`
-or per host section. `pg:recreate` is intentionally destructive: it removes the bundled
+require `DOCKER_PROFILE` to be set in `setup/.local.yml` either globally under `deploy:`
+or per host under `hosts:`. `pg:recreate` is intentionally destructive: it removes the bundled
 `sma-pgdata` volume before recreating PostgreSQL.
 
 ---
