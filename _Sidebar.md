@@ -14,6 +14,7 @@
 ## Running the Daemon
 
 - [Daemon Mode](Daemon-Mode)
+- [Cluster Metrics](Cluster-Metrics)
 - [Hardware Acceleration](Hardware-Acceleration)
 - [Deployment](Deployment)
 
