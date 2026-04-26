@@ -1114,7 +1114,7 @@ The deploy tasks push code to remote hosts via SSH/rsync and manage the systemd 
 
 #### Initial setup
 
-1. Copy `setup/.local.yml.sample` to `setup/.local.yml` and configure it (this file is gitignored):
+1. Copy `setup/local.yml.sample` to `setup/local.yml` and configure it (this file is gitignored):
 
 ```yaml
 deploy:
@@ -1184,7 +1184,7 @@ This task manages config files on remote hosts without overwriting customization
 
 - **Creates missing configs** from samples (auto-detects GPU for `sma-ng.yml`)
 - **Merges new keys** from `sma-ng.yml.sample` into existing YAML configs — new settings added to the sample are propagated without touching existing values
-- **Stamps service credentials** from `services.Sonarr`, `services.Radarr`, `services.Plex` etc. in `.local.yml` into `sma-ng.yml`
+- **Stamps service credentials** from `services.Sonarr`, `services.Radarr`, `services.Plex` etc. in `local.yml` into `sma-ng.yml`
 - **Updates `Daemon:` section in `sma-ng.yml`** with `api_key`, `db_url`, and `path_configs` entries built from `path` + `profile` fields in each service section
 - **Updates `daemon.env`** with `SMA_DAEMON_*` environment variables
 - **Stamps ffmpeg/ffprobe paths** from `FFMPEG_DIR` into YAML configs
@@ -1222,7 +1222,7 @@ Runs the specified mise task on each host without syncing code first.
 
 | Task             | Description                                                                |
 | ---------------- | -------------------------------------------------------------------------- |
-| `deploy:check`   | Verify `setup/.local.yml` exists and `DEPLOY_HOSTS` is set                 |
+| `deploy:check`   | Verify `setup/local.yml` exists and `DEPLOY_HOSTS` is set                 |
 | `deploy:setup`   | First-time host prep: SSH key, apt deps, deploy dir, systemd install       |
 | `remote:run`     | Sync code + install deps + reload systemd on all hosts                     |
 | `config:roll`    | Roll configs: create missing, merge new keys, stamp credentials            |
