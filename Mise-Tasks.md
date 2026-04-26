@@ -62,7 +62,7 @@ After installing, run `mise install` once in the repo root to activate the pinne
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `mise run config:gpu`             | Detect the available GPU type (`nvenc`, `qsv`, `vaapi`, `videotoolbox`, or `software`)                                                                                            |
 | `mise run config:generate`        | Generate `config/` ini files with GPU auto-detection (override with `GPU=nvenc mise run config:generate`)                                                                         |
-| `mise run config:generate-sample` | Regenerate `setup/sma-ng.yml.sample` from the pydantic schema; pass `--check` for CI drift detection (the `config-sample-consistency` job).                                       |
+| `mise run config:sample`          | Regenerate `setup/sma-ng.yml.sample` from the pydantic schema; pass `--check` for CI drift detection (the `config-sample-consistency` job).                                              |
 | `mise run daemon:smoke`           | Run daemon smoke-test config validation and exit                                                                                                                                  |
 
 ---
