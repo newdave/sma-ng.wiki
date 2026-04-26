@@ -62,7 +62,6 @@ After installing, run `mise install` once in the repo root to activate the pinne
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `mise run config:gpu`             | Detect the available GPU type (`nvenc`, `qsv`, `vaapi`, `videotoolbox`, or `software`)                                                                                            |
 | `mise run config:generate`        | Generate `config/` ini files with GPU auto-detection (override with `GPU=nvenc mise run config:generate`)                                                                         |
-| `mise run config:audit`           | Audit local `sma-ng.yml` against the sample and the daemon's resolved settings                                                                                                    |
 | `mise run config:generate-sample` | Regenerate `setup/sma-ng.yml.sample` from the pydantic schema; pass `--check` for CI drift detection (the `config-sample-consistency` job).                                       |
 | `mise run daemon:smoke`           | Run daemon smoke-test config validation and exit                                                                                                                                  |
 
@@ -78,7 +77,6 @@ After installing, run `mise install` once in the repo root to activate the pinne
 | `mise run deploy:sync`       | Sync code, install dependencies, and reload systemd on all hosts                                                               |
 | `mise run config:roll`       | Roll configs to remote hosts: create missing files, merge new keys, stamp credentials                                          |
 | `mise run deploy:restart`    | Gracefully shut down `sma-daemon` on all hosts, then restart via systemctl                                                     |
-| `mise run config:audit`      | Audit local configs                                                                                                            |
 | `mise run deploy:docker`     | Rsync the local codebase to Docker hosts, pull the latest image for each `DOCKER_PROFILE`, and recreate only the SMA container |
 | `mise run pg:restart`        | Restart bundled PostgreSQL on hosts whose `DOCKER_PROFILE` ends in `-pg`                                                       |
 | `mise run pg:recreate`       | Stop bundled PostgreSQL, remove its Docker volume, and recreate it on hosts whose `DOCKER_PROFILE` ends in `-pg`               |
