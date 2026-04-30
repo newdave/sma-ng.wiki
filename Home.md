@@ -98,6 +98,14 @@ python daemon.py --host 0.0.0.0 --port 8585
 
 ## Architecture
 
+A single-host install runs the components shown below. In **cluster mode**,
+multiple nodes each run an identical daemon stack (server + worker pool +
+heartbeat) sharing one PostgreSQL `jobs` / `cluster_nodes` / `node_commands`
+table — see [Daemon Mode → Cluster Mode](Daemon-Mode#cluster-mode) for the
+internals and [Cluster Operations](Cluster-Operations) for the operator
+runbooks (bootstrap, roll a config, zero-loss upgrade, drain a node,
+recover from failure).
+
 ```mermaid
 graph TD
     subgraph Entry["Entry Points"]
@@ -846,11 +854,11 @@ bash /path/to/triggers/torrents/utorrent.sh %L %T %D %K %F %I %N
 
 ## Hardware Acceleration
 
-The `gpu` key in `[Converter]` sets the hardware acceleration profile used at runtime. You can also set each hwaccel option manually.
+The `gpu` key under `base.converter` sets the hardware acceleration profile used at runtime. You can also set each hwaccel option manually.
 
 ### GPU Config Option
 
-The `gpu` key is a runtime setting in `sma-ng.yml` that selects which hardware acceleration backend SMA-NG uses during conversion. `make config` and `mise run config:generate` now call the same generator, auto-detect the GPU the same way, and write the correct value into the generated `autoProcess*.ini` files, but you can also set or change it manually at any time. The runtime settings driven by `gpu` are `hwaccels`, `hwaccel-decoders`, `hwdevices`, `hwaccel-output-format`, and `[Video] codec`.
+The `gpu` key is a runtime setting in `sma-ng.yml` that selects which hardware acceleration backend SMA-NG uses during conversion. `make config` and `mise run config:generate` call the same generator, auto-detect the GPU the same way, and write the correct value into the generated `sma-ng.yml`, but you can also set or change it manually at any time. The runtime settings driven by `gpu` are `hwaccels`, `hwaccel-decoders`, `hwdevices`, `hwaccel-output-format`, and `base.video.codec`.
 
 Valid values for `gpu`:
 
@@ -866,18 +874,46 @@ Auto-detection runs the same shared script behind `mise run config:gpu` and `mak
 
 ### Intel QSV
 
-```ini
-[Converter]
-hwaccels = qsv
-hwaccel-decoders = hevc_qsv, h264_qsv, vp9_qsv, av1_qsv
-hwdevices = qsv:/dev/dri/renderD128
-hwaccel-output-format = qsv:qsv
-
-[Video]
-codec = h265qsv, h265
+```yaml
+base:
+  converter:
+    hwaccels: [qsv]
+    hwaccel-decoders: [hevc_qsv, h264_qsv, vp9_qsv, av1_qsv]
+    hwdevices: {qsv: /dev/dri/renderD128}
+    hwaccel-output-format: {qsv: qsv}
+  video:
+    codec: [h265qsv, h265]
 ```
 
 Supported QSV codecs: `h264qsv`, `h265qsv`, `av1qsv`, `vp9qsv`
+
+#### Tuning QSV HEVC for ICQ + HDR
+
+For best per-frame quality on Intel QSV, prefer ICQ over scene-blind VBR:
+
+```yaml
+base:
+  video:
+    gpu: qsv
+    codec: [h265qsv, h265]
+    preset: slower            # QSV presets cost little speed; veryslow if headroom
+    look-ahead-depth: 40      # SMA-NG bumps -extra_hw_frames automatically
+    global-quality: 23        # ICQ target; 21–25 typical for 1080p HEVC
+    crf-profiles: ''          # clear bitrate matching to enable ICQ
+    crf-profiles-hd: ''       # same for HD
+  hdr:
+    pix-fmt: [p010le]         # required for 10-bit HDR passthrough
+    primaries: [bt2020]
+    transfer: [smpte2084]     # PQ; use [arib-std-b67] for HLG sources
+    space: [bt2020nc]
+```
+
+- `preset: slower` — QSV presets cost little speed and meaningfully improve quality on Intel iGPUs.
+- `look-ahead-depth: 40` — SMA-NG automatically emits `-extra_hw_frames 44` to keep the device frame pool from running dry.
+- `global-quality: 23` — ICQ target; ignored when a bitrate target is set via `crf-profiles` / `max-bitrate`.
+- `hdr.pix-fmt: [p010le]` — required to keep 10-bit HDR passthrough.
+- HDR output emits `-color_primaries`, `-color_trc`, and `-colorspace` so HDR-aware players (Plex, Apple TV) tag the stream correctly. Use `transfer: [arib-std-b67]` for HLG sources.
+- `mov_text` is MP4-only; when `converter.output-format` is `mkv`, leave `subtitle.codec` at the default and SMA-NG auto-substitutes `[srt]` with a WARNING.
 
 ### Intel VAAPI
 
@@ -1259,8 +1295,8 @@ The daemon also writes per-config rotating log files in `logs/`:
 
 | Config                       | Log File                       |
 | ---------------------------- | ------------------------------ |
-| `config/sma-ng.yml`    | `logs/autoProcess.log`         |
-| `config/sma-ng.yml-tv` | `logs/sma-ng.yml-tv.log` |
+| `config/sma-ng.yml`     | `logs/sma-ng.log`        |
+| `config/sma-ng-tv.yml`  | `logs/sma-ng-tv.log`     |
 
 ### Common Issues
 
