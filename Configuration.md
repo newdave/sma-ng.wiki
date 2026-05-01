@@ -44,7 +44,7 @@ The longest matching prefix wins; an unmatched path falls through to
 The schema is the single source of truth for defaults and types; every
 YAML key is validated by pydantic at load. Unknown keys are accepted
 but logged as `WARNING Unknown config key: <dotted.path>` so typos
-surface immediately. Sample regeneration (`mise run config:generate-sample`)
+surface immediately. Sample regeneration (`mise run config:sample`)
 and the `config-sample-consistency` CI job keep the committed sample
 locked to the schema.
 
@@ -80,6 +80,7 @@ shell-trigger-only and configured in `triggers/`. See
 | `wait-post-process` | bool | `false` | Wait for post-process scripts to finish |
 | `preopts` | list | | Extra FFmpeg options before input |
 | `postopts` | list | | Extra FFmpeg options after codec options |
+| `extra-hw-frames` | int | `0` | QSV `-extra_hw_frames` pool size (input/device scope). `0` = auto: derive from `look-ahead-depth + 4` with a floor of 20. Any positive value is used verbatim, clamped to ffmpeg's QSV ceiling of 100. Only applied when `gpu: qsv`. |
 
 ---
 
