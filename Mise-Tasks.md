@@ -76,6 +76,7 @@ After installing, run `mise install` once in the repo root to activate the pinne
 | `mise run deploy:mise`       | Sync the local `.mise/` deploy control plane to all hosts                                                                      |
 | `mise run deploy:sync`       | Sync code, install dependencies, and reload systemd on all hosts                                                               |
 | `mise run config:roll`       | Roll configs to remote hosts: create missing files, merge new keys, stamp credentials                                          |
+| `mise run deploy:reload`     | Hot-reload: POST `/reload` on every host so daemons re-read `config/sma-ng.yml` in place. Pair with `config:roll` for non-restart-required changes |
 | `mise run deploy:restart`    | Gracefully shut down `sma-daemon` on all hosts, then restart via systemctl                                                     |
 | `mise run deploy:docker`     | Rsync the local codebase to Docker hosts, pull the latest image for each `DOCKER_PROFILE`, and recreate only the SMA container |
 | `mise run pg:restart`        | Restart bundled PostgreSQL on hosts whose `DOCKER_PROFILE` ends in `-pg`                                                       |
