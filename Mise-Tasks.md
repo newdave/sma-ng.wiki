@@ -73,7 +73,7 @@ After installing, run `mise install` once in the repo root to activate the pinne
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `mise run deploy:check`      | Verify `setup/local.yml` exists and `DEPLOY_HOSTS` is set                                                                     |
 | `mise run deploy:setup`      | First-time host prep: SSH key, apt deps, deploy dir, systemd install                                                           |
-| `mise run deploy:mise`       | Sync the local `.mise/` deploy control plane to all hosts                                                                      |
+| `mise run deploy:mise`       | Sync the local `.mise/` deploy control plane to all hosts (creates `deploy_dir` if missing, with sudo when `deploy.use_sudo: true`) |
 | `mise run deploy:sync`       | Sync code, install dependencies, and reload systemd on all hosts                                                               |
 | `mise run config:roll`       | Roll configs to remote hosts: create missing files, merge new keys, stamp credentials                                          |
 | `mise run deploy:reload`     | Hot-reload: POST `/reload` on every host so daemons re-read `config/sma-ng.yml` in place. Pair with `config:roll` for non-restart-required changes |
