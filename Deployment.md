@@ -71,6 +71,7 @@ curl https://mise.run | sh
 | `mise run deploy:check`      | Verify `setup/local.yml` exists and `DEPLOY_HOSTS` is set                                  |
 | `mise run deploy:setup`      | First-time host prep: SSH key, apt deps, deploy dir, systemd install                        |
 | `mise run deploy:mise`       | Sync the local `.mise/` deploy control plane to all hosts                                   |
+| `mise run deploy:redeploy`   | Build/push current code, then pull and recreate the SMA container                           |
 | `mise run deploy:sync`       | Sync code, install dependencies, and reload systemd on all hosts                            |
 | `mise run config:roll`       | Roll configs to remote hosts: create missing files, merge new keys, stamp credentials       |
 | `mise run deploy:restart`    | Gracefully shut down `sma-daemon` on all hosts, then restart via systemctl                  |
@@ -266,6 +267,7 @@ For each remote host:
 | `deploy:check`   | Verify `setup/local.yml` exists and `DEPLOY_HOSTS` is set                                                                                |
 | `deploy:setup`   | First-time host prep: SSH key, apt deps, deploy dir, systemd install                                                                      |
 | `deploy:mise`    | Sync the local `.mise/` deploy control plane to each remote `DEPLOY_DIR`                                                                  |
+| `deploy:redeploy`| Build/push the current code image, optionally run `config:roll`, then run `deploy:docker` for selected hosts                              |
 | `deploy:sync`    | Sync code + install deps + reload systemd on all hosts                                                                                    |
 | `config:roll`    | Roll configs: create missing, merge new keys, stamp credentials                                                                           |
 | `deploy:restart` | Gracefully shut down `sma-daemon` on all hosts, then restart via systemctl                                                                |

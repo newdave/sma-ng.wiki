@@ -74,6 +74,7 @@ After installing, run `mise install` once in the repo root to activate the pinne
 | `mise run deploy:check`      | Verify `setup/local.yml` exists and `DEPLOY_HOSTS` is set                                                                     |
 | `mise run deploy:setup`      | First-time host prep: SSH key, apt deps, deploy dir, systemd install                                                           |
 | `mise run deploy:mise`       | Sync the local `.mise/` deploy control plane to all hosts (creates `deploy_dir` if missing, with sudo when `deploy.use_sudo: true`) |
+| `mise run deploy:redeploy`   | Build/push the current code image, then pull and recreate the SMA container on production hosts                                |
 | `mise run deploy:sync`       | Sync code, install dependencies, and reload systemd on all hosts                                                               |
 | `mise run config:roll`       | Roll configs to remote hosts: create missing files, merge new keys, stamp credentials                                          |
 | `mise run deploy:reload`     | Hot-reload: POST `/reload` on every host so daemons re-read `config/sma-ng.yml` in place. Pair with `config:roll` for non-restart-required changes |
@@ -104,7 +105,7 @@ or per host under `hosts:`. `pg:recreate` is intentionally destructive: it remov
 | Command                 | Description                                                                                               |
 | ----------------------- | --------------------------------------------------------------------------------------------------------- |
 | `mise run build:docker` | Build the Docker image locally for the native platform (`TAG=sma-ng:local` to override)                   |
-| `mise run build:push`   | Build and push a multi-arch image (`linux/amd64` + `linux/arm64`) — requires `IMAGE=<registry/image:tag>` |
+| `mise run build:push`   | Build and push a Docker image; set `IMAGE=<registry/image:tag>` and optional `PLATFORM=`    |
 | `mise run docker:run`   | Run the locally-built image — requires `SMA_DAEMON_DB_URL`                                                |
 | `mise run build:shell`  | Open an interactive shell inside the locally-built image                                                  |
 | `mise run build:smoke`  | Smoke-test the image: verify Python imports and FFmpeg binary                                             |
