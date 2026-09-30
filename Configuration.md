@@ -92,6 +92,7 @@ shell-trigger-only and configured in `triggers/`. See
 | `codec` | list | `h265` | Video codecs in priority order. First is used for encoding, rest are copy-eligible |
 | `gpu` | string | | Hardware acceleration backend: `qsv`, `vaapi`, `nvenc`, `videotoolbox`, or empty for software |
 | `max-bitrate` | int | `0` | Maximum video bitrate in kbps (0 = unlimited) |
+| `min-bitrate` | int | `0` | Floor in kbps for computed VBR targets on streams being re-encoded. Prevents `bitrate-ratio` scaling from re-starving an already low-bitrate source. `0` disables. No effect on copied streams or on re-encodes using `global-quality` rate control. |
 | `bitrate-ratio` | dict | | Scale source bitrate per codec: `hevc:1.0, h264:0.65` |
 | `crf-profiles` | string | | Tiered bitrate targets by source bitrate. Format: `source_kbps:quality:target:maxrate` (comma-separated). Example: `0:22:3M:6M,8000:22:5M:10M`. Leave blank to use `bitrate-ratio` + `max-bitrate` instead. |
 | `crf-profiles-hd` | string | | Same format as `crf-profiles`, applied to sources above 1080p height. Falls back to `crf-profiles` when empty. |
@@ -106,7 +107,7 @@ shell-trigger-only and configured in `triggers/`. See
 | `force-filter` | bool | `false` | Force re-encode when filter is set |
 | `codec-parameters` | string | | Extra codec params (e.g., `x265-params`) |
 | `look-ahead-depth` | int | `0` | Look-ahead frames for rate control (QSV: `la_depth`). `0` = encoder default. For `hevc_qsv`, SMA-NG also bumps `-extra_hw_frames` to `look-ahead-depth + 4` to keep the device frame pool from running dry. |
-| `global-quality` | int | `0` | ICQ quality target for QSV encodes (lower = better, typical `21–25` for 1080p HEVC). `0` lets the codec use its default. Ignored when a bitrate target is set via `crf-profiles` / `bitrate-ratio` / `max-bitrate`; ICQ and VBR are mutually exclusive. |
+| `global-quality` | int | `0` | ICQ quality target for QSV encodes (lower = better, typical `21–25` for 1080p HEVC). `0` = codec default. Replaces the computed bitrate target when a re-encode is not bitrate-driven (see Bitrate Calculation); bitrate-driven re-encodes keep their VBR target and ignore this. |
 | `b-frames` | int | `-1` | Number of B-frames. `-1` = encoder default. |
 | `ref-frames` | int | `-1` | Number of reference frames. `-1` = encoder default. |
 
@@ -468,6 +469,12 @@ corresponding Python config block in `sma-ng.yml`. See
 2. `bitrate-ratio` scales the estimate per source codec (e.g., H.264 at 0.65x for HEVC target)
 3. `crf-profiles` selects CRF/maxrate/bufsize tier based on scaled bitrate
 4. `max-bitrate` caps the final result
+5. Rate-control selection: if the re-encode was **not** bitrate-driven (steps 2–4 did not force it) and
+   `global-quality` is set, the bitrate target — and the VBV `maxrate`/`bufsize`, which would otherwise
+   flip QSV into QVBR with no target — are dropped in favour of ICQ (`[icq-rate-control]`);
+   otherwise `min-bitrate` (if set) raises any remaining VBR target to the floor, lifting `maxrate`/
+   `bufsize` with it (`[video-min-bitrate]`). On the software-encoder tier (libx264/libx265) the ICQ
+   path falls back to the encoder's default CRF since `global-quality` is a hardware-encoder option.
 
 When `[Analyzer]` is enabled, the analyzer may additionally:
 
