@@ -8,6 +8,7 @@
 
 - [Getting Started](Getting-Started)
 - [Docker Compose Quick Start](Docker-Compose-Quick-Start)
+- [SMA CLI Quick Start](SMA-CLI-Quick-Start)
 - [Configuration](Configuration)
 - [Integrations](Integrations)
 - [Library Audit](Library-Audit)
