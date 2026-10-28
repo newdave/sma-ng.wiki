@@ -112,7 +112,6 @@ repository root to activate the pinned tools.
 | `mise run setup:deps:all` |  | Install dev dependencies plus the optional download-client extras (qbittorrent, deluge) from pyproject.toml |
 | `mise run setup:deps:base` | `setup:deps` | Install base dependencies |
 | `mise run setup:deps:dev` |  | Install dev dependencies (lint, test) |
-| `mise run setup:docker:target` |  | Create Docker deployment directories and SMA-NG CLI helper aliases |
 | `mise run setup:venv` |  | Create virtual environment |
 
 ## test
