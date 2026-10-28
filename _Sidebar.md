@@ -10,6 +10,7 @@
 - [Docker Compose Quick Start](Docker-Compose-Quick-Start)
 - [Configuration](Configuration)
 - [Integrations](Integrations)
+- [Library Audit](Library-Audit)
 
 ## Running the Daemon
 
@@ -18,10 +19,16 @@
 - [Cluster Metrics](Cluster-Metrics)
 - [Hardware Acceleration](Hardware-Acceleration)
 - [Deployment](Deployment)
+- [Multi Instance Deployment](Multi-Instance-Deployment)
+- [Environment Architecture](Environment-Architecture)
 
 ## Reference
 
 - [Troubleshooting](Troubleshooting)
+- [Migration Guide](Migration-Guide)
 - [Mise Tasks](Mise-Tasks)
 - [API Reference](API-Reference)
-- [Migration Guide](Migration-Guide)
+
+## Development
+
+- [Test Coverage](Test-Coverage)
