@@ -22,15 +22,7 @@ repository root to activate the pinned tools.
 
 | Task | Aliases | Description |
 | --- | --- | --- |
-| `mise run cluster:drain` |  | Drain remote SMA nodes (workers finish active jobs then go idle; HOST or HOSTS to scope) |
-| `mise run cluster:pause` |  | Pause remote SMA nodes (workers immediately stop picking up new jobs; HOST or HOSTS to scope) |
-| `mise run cluster:reload` |  | POST /reload on remote nodes so daemons re-read config/sma-ng.yml without a restart (HOST or HOSTS to scope, default all) |
-| `mise run cluster:restart` |  | Restart the SMA Docker services on remote nodes; the daemon drains for up to STOP_GRACE_PERIOD (default 2m) first |
-| `mise run cluster:resume` |  | Resume remote SMA nodes from drain or pause (HOST or HOSTS to scope) |
-| `mise run cluster:start` |  | Start the SMA Docker services on remote nodes (HOST for one host, HOSTS for several, default all) |
-| `mise run cluster:status` |  | Show Docker service status on remote nodes (HOST for one host, HOSTS for several, default all) |
-| `mise run cluster:stop` |  | Stop the SMA Docker services on remote nodes; the daemon drains for up to STOP_GRACE_PERIOD (default 2m) first |
-| `mise run cluster:upgrade` |  | Rolling cluster upgrade: drain each node in sequence, wait for queue to empty, then deploy:remote (HOST or HOSTS to scope) |
+| `mise run cluster` |  | Cluster operations: mise run cluster -- <start\|stop\|restart\|status\|reload\|drain\|pause\|resume\|upgrade> (HOST or HOSTS to scope) |
 
 ## config
 
@@ -111,7 +103,7 @@ repository root to activate the pinned tools.
 | Task | Aliases | Description |
 | --- | --- | --- |
 | `mise run setup:clean` |  | Remove build artifacts and caches |
-| `mise run setup:deps:all` |  | Install dev dependencies plus the optional download-client extras (qbittorrent, deluge) from pyproject.toml |
+| `mise run setup:deps:all` |  | Install dev dependencies plus the optional postgres and openvino extras from pyproject.toml |
 | `mise run setup:deps:base` | `setup:deps` | Install base dependencies |
 | `mise run setup:deps:dev` |  | Install dev dependencies (lint, test) |
 | `mise run setup:venv` |  | Create virtual environment |
@@ -120,12 +112,10 @@ repository root to activate the pinned tools.
 
 | Task | Aliases | Description |
 | --- | --- | --- |
+| `mise run test` |  | Run tests; extra args go to pytest (e.g. -- tests/test_daemon.py -k worker). Smoke tests skip without fixture/ffmpeg; daemon tests skip without TEST_DB_URL |
 | `mise run test:cov` |  | Run tests with coverage (HTML + terminal summary) and enforce the per-module floor |
-| `mise run test:daemon` |  | Run focused daemon/API worker tests |
-| `mise run test:deploy` |  | Run focused deploy/config task tests |
 | `mise run test:lint` |  | Run the ruff linter (and bandit security scan) and report issues |
 | `mise run test:openapi` |  | Validate docs/openapi.yaml |
-| `mise run test:run` | `test` | Run tests (smoke tests auto-skip without fixture/ffmpeg; daemon tests skip without TEST_DB_URL) |
 | `mise run test:shell` |  | Run shellcheck -x over tracked shell scripts and .mise/tasks shell entrypoints |
 
 ## wiki

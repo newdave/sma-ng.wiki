@@ -8,20 +8,26 @@ It focuses on the minimum you need to understand to get a successful first run. 
 
 - [Configuration](Configuration)
 - [Daemon Mode](Daemon-Mode)
-- [Docker Compose Quick Start](Docker-Compose-Quick-Start)
+- [Docker Quick Start](Docker-Quick-Start)
 - [Hardware Acceleration](Hardware-Acceleration)
 
 ## Requirements
 
 - Python 3.12+
-- FFmpeg (system install or via `ffmpeg_dir` in `Daemon:` section in `sma-ng.yml`)
-- Python packages: `pip install -r setup/requirements.txt`
+- FFmpeg and FFprobe (system install, or set `daemon.ffmpeg-dir` / `base.converter.ffmpeg`)
+- Python packages: declared in `pyproject.toml` (the source of truth). `mise run setup:deps` installs them into
+  `venv/`; without mise run `pip install .`.
 
-Optional:
+Optional extras (`pip install ".[extra]"`, or `mise run setup:deps:all` for everything):
 
-- qBittorrent integration: `pip install -r setup/requirements-qbittorrent.txt`
-- Deluge integration: `pip install -r setup/requirements-deluge.txt`
-- OpenVINO analyzer runtime: `pip install -r setup/requirements-openvino.txt`
+| Extra      | Adds                                                                     |
+| ---------- | ------------------------------------------------------------------------ |
+| `postgres` | `psycopg2-binary` for PostgreSQL job persistence and cluster mode        |
+| `openvino` | OpenVINO runtime for the analyzer                                        |
+| `dev`      | pytest, ruff, pre-commit, and other lint/test tooling (`setup:deps:dev`) |
+
+`setup/requirements*.txt` still exist for `pip install -r` workflows; `setup/requirements.txt` mirrors the base
+dependencies plus the `postgres` extra and is kept in sync by a test.
 
 ## What SMA-NG Does
 
@@ -175,7 +181,7 @@ If FFmpeg is not on `PATH`, either:
 
 ### With Docker Compose
 
-If you want the fastest daemon setup path, see [Docker Compose Quick Start](Docker-Compose-Quick-Start).
+If you want the fastest daemon setup path, see [Docker Quick Start](Docker-Quick-Start).
 
 ---
 
@@ -584,22 +590,30 @@ After you have a first successful run:
 - read [Hardware Acceleration](Hardware-Acceleration) if you want QSV, VAAPI, NVENC, or VideoToolbox
 - read [Daemon Mode](Daemon-Mode) if this will run continuously
 - read [Integrations](Integrations) when wiring Sonarr, Radarr, Plex, or download clients
-- read [Multi-Instance Deployment](Multi-Instance-Deployment) if you are planning multiple nodes or daemons
+- read [Cluster Operations](Cluster-Operations#deployment-patterns) if you are planning multiple nodes or daemons
 
 ## Post-Process Scripts
 
-Set `post-process: true` under `base.converter`, then place executable hook scripts in `post_process/`. Files whose
-names start with `_`, files with excluded extensions, and directories are skipped. Hooks receive:
+Set `post-process: true` under `base.converter`, then create a `post_process/` directory in the SMA-NG install
+directory (next to `manual.py`; it is not shipped in the repository) and place executable hook scripts in it. If the
+directory is absent, no hooks run. Scripts run automatically after each conversion completes, in sorted filename
+order. Files are skipped (never run as hooks) when they:
 
-| Variable       | Description                                                |
-| -------------- | ---------------------------------------------------------- |
-| `SMA_FILES`    | JSON array of output file paths                            |
-| `SMA_TMDBID`   | TMDB ID                                                    |
-| `SMA_SEASON`   | Season number (TV only)                                    |
-| `SMA_EPISODE`  | Episode number (TV only; first episode of a multi-episode) |
-| `SMA_EPISODES` | Comma-separated episode list (TV only, multi-episode files) |
+- start with `_` (private helpers, for example `_helpers.py`)
+- have an excluded extension (`.txt`, `.log`, `.pyc`, `.md`), or are listed in the excluded file names
+- are directories
 
-See `post_process/post_process.md` for details. `setup/post_process/` is different: it holds sample download-client
+Put shared helper code in `_`-prefixed files. Hooks receive:
+
+| Variable       | Description                                                                                                       |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `SMA_FILES`    | JSON array of output files. First entry is the primary file; additional entries are copies created by `copy-to`   |
+| `SMA_TMDBID`   | TMDB ID of the processed file                                                                                     |
+| `SMA_SEASON`   | Season number (TV only)                                                                                           |
+| `SMA_EPISODE`  | Episode number (TV only). For a multi-episode file, the first episode                                             |
+| `SMA_EPISODES` | Comma-separated list of every episode number (TV only, for example `1,2`; a single episode yields just that one) |
+
+`setup/post_process/` is different: it holds sample download-client
 and media-manager submitter scripts (`*_post_process.sh`) that POST `{path, args}` to the daemon's
 `/webhook/generic` endpoint. They are not conversion hooks. See [Integrations](Integrations).
 
