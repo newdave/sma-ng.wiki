@@ -1,0 +1,27 @@
+API-Reference.md
+  s_093eab565c8dae::t_9cb6b1b9044b6c 1243,1249,1252,1254-1255
+Configuration.md
+  s_093eab565c8dae::t_7b98a5b7209488 86,305-308
+Daemon-Mode.md
+  s_093eab565c8dae::t_7b42c0639dcf82 91,381,602-603,643-647,787-794,797
+Deployment.md
+  s_093eab565c8dae::t_e3604804778f9c 95,513-514,518-522,524-526,567-569
+Mise-Tasks.md
+  s_093eab565c8dae::t_e1c9589cff399a 128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "fa3c783344556ef491c5f7bc417bd7db817b7228",
+  "prompts": {},
+  "sessions": {
+    "s_093eab565c8dae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fa6d3cb2-cdf1-4b4a-be68-2a40e32e7137",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "David Hill <me@newdave.com>"
+    }
+  }
+}
