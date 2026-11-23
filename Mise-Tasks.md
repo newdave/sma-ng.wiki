@@ -125,5 +125,5 @@ repository root to activate the pinned tools.
 | `mise run wiki:build` |  | Regenerate the wiki pages from docs/, openapi.yaml and mise task descriptions into the wiki checkout (pass --prune to drop unmanaged pages) |
 | `mise run wiki:check` |  | Verify every top-level doc maps to a wiki page and every relative link renders for the wiki (no network) |
 | `mise run wiki:diff` |  | Show what wiki:publish would change in the wiki checkout (run wiki:build first) |
-| `mise run wiki:publish` |  | Regenerate the wiki from committed docs and push it to GitHub (usage: mise run wiki:publish [-- --dry-run] [--allow-dirty]) |
+| `mise run wiki:publish` |  | Regenerate the wiki from committed docs and push it to GitHub (usage: mise run wiki:publish [-- --dry-run] [--allow-dirty] [--prune]) |
 | `mise run wiki:pull` |  | Clone or reset the GitHub wiki checkout to the remote (SMA_WIKI_DIR, default /tmp/sma-wiki); local changes there are discarded |

@@ -83,7 +83,7 @@ then the default below; the daemon reads no `SMA_*` environment variables (the D
 | `recycle-bin-max-age-days`         | int            | `30`                                      | Delete recycle-bin media older than this many days (`0` = disabled)                                                                                                                                                                                                                                                                                        |
 | `recycle-bin-min-free-gb`          | int            | `50`                                      | Delete oldest recycle-bin media when free space drops below this many GiB (`0` = disabled)                                                                                                                                                                                                                                                                 |
 | `job-dedupe-window-seconds`        | int            | `21600`                                   | Skip a path whose job completed within this many seconds (`0` = disabled); pending and running duplicates are always skipped                                                                                                                                                                                                                               |
-| `job-retention-days`               | int            | `30`                                      | Prune completed, failed and cancelled jobs older than this, hourly; spares the dedupe window (`0` = keep)                                                                                                                                                                                                                                                  |
+| `job-retention-days`               | int            | `0`                                      | Opt-in: delete finished jobs older than this many days, hourly. `0` (default) keeps job history forever. A positive value permanently deletes job history and its stats; spares the dedupe window |
 | `log-ttl-days`                     | int            | `30`                                      | Cluster mode: retention of log rows in PostgreSQL (`0` = never clean up)                                                                                                                                                                                                                                                                                   |
 | `node-expiry-days`                 | int            | `7`                                       | Cluster mode: hard-delete offline nodes after this many days (`0` = disabled)                                                                                                                                                                                                                                                                              |
 | `log-archive-dir`                  | path           | empty                                     | Cluster mode: directory for gzipped JSONL log archives (empty = archival disabled)                                                                                                                                                                                                                                                                         |
@@ -302,9 +302,10 @@ can never leak onto a non-VAAPI command line. Unset fields inherit from
 `av1_vaapi` has no `-qp` option, so for it `global-quality` becomes `-rc_mode CQP -global_quality <N x 5>` on the
 AV1 0-255 qindex scale instead.
 
-> **VAAPI vs QSV flag names diverge.** `-global_quality` is QSV-only; on
-> VAAPI use `-rc_mode CQP -qp <N>` for quality-targeted, or `-rc_mode VBR
-> -b:v <rate> -maxrate <max>` for capped-VBR. Either write the encoder
+> **VAAPI vs QSV flag names diverge.** QSV takes quality as ICQ `-global_quality`. On
+> `hevc_vaapi` / `h264_vaapi` use `-rc_mode CQP -qp <N>` for quality-targeted; `av1_vaapi` has no `-qp` and uses
+> `-rc_mode CQP -global_quality <N x 5>` (0-255 qindex scale). For capped-VBR use `-rc_mode VBR
+> -b:v <rate> -maxrate <max>`. Either write the encoder
 > tunings as typed fields here and let the runtime translate, or stuff
 > them into `codec-parameters` verbatim.
 
