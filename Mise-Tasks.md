@@ -62,6 +62,7 @@ repository root to activate the pinned tools.
 | Task | Aliases | Description |
 | --- | --- | --- |
 | `mise run dev:agent` |  | Start a Claude Code session through omnigent with smart routing (model picked per session, subagents on cheaper models) |
+| `mise run dev:agents` |  | Regenerate .agents/skills and .codex/agents/*.toml from .claude/skills and .claude/agents (--check reports drift) |
 | `mise run dev:format` |  | Format Python code with ruff |
 | `mise run dev:lint` |  | Run the ruff linter and auto-fix issues |
 | `mise run dev:precommit` |  | Run pre-commit checks against all files |
