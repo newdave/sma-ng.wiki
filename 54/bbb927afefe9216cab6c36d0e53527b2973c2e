@@ -1,0 +1,27 @@
+API-Reference.md
+  s_4f004cb220f90c::t_2debb28badb6d9 16
+Configuration.md
+  s_4f004cb220f90c::t_3aad2ec934377a 80
+Daemon-Mode.md
+  s_4f004cb220f90c::t_31497457efd4ab 272-300,307-308,405
+Integrations.md
+  s_4f004cb220f90c::t_e3fbe059db5fbe 365-368
+Troubleshooting.md
+  s_4f004cb220f90c::t_dc557da5a4ee7f 515-520
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "54bbb927afefe9216cab6c36d0e53527b2973c2e",
+  "prompts": {},
+  "sessions": {
+    "s_4f004cb220f90c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "66b5c7d8-0bef-46c6-bd44-70de488cb656",
+        "model": "unknown"
+      },
+      "human_author": "David Hill <me@newdave.com>"
+    }
+  }
+}
