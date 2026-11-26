@@ -1,0 +1,18 @@
+Configuration.md
+  h_0ffae09af89a2b 91
+Daemon-Mode.md
+  h_0ffae09af89a2b 393,668,681
+Troubleshooting.md
+  h_0ffae09af89a2b 508-514
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "1450b5d241347e55afa7c99911a9eb85c7876ec2",
+  "prompts": {},
+  "humans": {
+    "h_0ffae09af89a2b": {
+      "author": "David Hill <me@newdave.com>"
+    }
+  }
+}
