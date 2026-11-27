@@ -37,9 +37,15 @@ This page is the index of the documentation. Each topic has one canonical page; 
 ## Reference
 
 - [Troubleshooting](Troubleshooting): logs, FFmpeg failure classes and fixes, Docker and cluster problems.
-- [Architecture](Architecture): component diagram, data flow and module reference.
-- [Test Coverage](Test-Coverage): coverage policy and how to measure it.
-- [`openapi.yaml`](API-Reference): the daemon HTTP API as an OpenAPI spec.
+- [Architecture](Architecture): components, the conversion pipeline and fallback ladder, daemon flow and module
+  reference.
+- [`openapi.yaml`](API-Reference): the daemon HTTP API as an OpenAPI spec (published on the wiki as the API
+  Reference page).
+
+## Development
+
+- [Test Coverage](Test-Coverage): the coverage policy (90% global, 70% per module) and how to run it.
+- See [CONTRIBUTING.md](https://github.com/newdave/sma-ng/blob/main/CONTRIBUTING.md) for the development workflow.
 
 ## License
 
