@@ -28,8 +28,8 @@ curl -fsSL https://raw.githubusercontent.com/newdave/sma-ng/main/install-smang.s
 
 The installer:
 
-- pulls `ghcr.io/newdave/sma-ng:latest`; on arm64 hosts it picks the latest release instead, because `latest` is
-  published for linux/amd64 only;
+- pulls `ghcr.io/newdave/sma-ng:latest`; on arm64 hosts it picks the latest release instead, because a `main` build
+  publishes `latest` for linux/amd64 only;
 - installs `sma` to `/usr/local/bin` (using `sudo` if needed), or `~/.local/bin` when it cannot;
 - records the image in `~/.config/sma/image`;
 - creates the data directory `SMA_HOME` with `config/`, `logs/` and `data/`, owned by you, plus a sample
@@ -478,7 +478,9 @@ docker compose --env-file docker/.env -f docker/docker-compose.yml exec sma-inte
 
 #### NVIDIA
 
-The host needs the NVIDIA driver and `nvidia-container-toolkit`. Check the encoders inside the container (use
+The host needs NVIDIA driver 570.0 or newer and `nvidia-container-toolkit`. The image's NVENC is built against Video
+Codec SDK 13.0, and an older driver fails with `Driver does not support the required nvenc API version`. Check the
+encoders inside the container (use
 `sma-nvidia-pg` with the `nvidia-pg` profile):
 
 ```bash

@@ -339,6 +339,15 @@ usually the FFmpeg build lacks the decoder, or the source is damaged and needs r
 - The job succeeds but runs slower. Fix the hardware issue (see below) to get GPU speed back, or set
   `fallback-policy: hw_only` while you diagnose it.
 
+### NVENC fails with `Driver does not support the required nvenc API version`
+
+The host NVIDIA driver is older than the NVENC API that the image's FFmpeg was built against. The Docker image uses
+Video Codec SDK 13.0 headers, which need driver 570.0 or newer.
+
+- Check the host driver version: `nvidia-smi --query-gpu=driver_version --format=csv,noheader`
+- Update the host driver to 570.0 or newer, then restart the container.
+- Until then, `fallback-policy: aggressive` finishes these jobs on the CPU.
+
 ### Output written as `name.2.mp4`
 
 SMA-NG never overwrites an existing file. When the output name is taken, the new output gets a number instead.
@@ -400,6 +409,11 @@ instead of being overwritten.
   duration is only compared when the source reports one.
 - Usual causes are a full output disk, a damaged source or a killed encoder. Fix that and re-run. If the output
   plays correctly, report the file; the check is not configurable.
+- Some Matroska HEVC sources carry a bare 23-byte `hvcC` with no VPS/SPS/PPS; the parameter sets are only in the
+  bitstream. A plain stream copy of such a source into MP4 gave `output could not be probed`. SMA-NG now detects
+  this (ffprobe `extradata_size` from 1 to 23 bytes) and adds `-bsf:v hevc_mp4toannexb` to the copy, which
+  rebuilds the `hvcC`. Other HEVC copies are unchanged. If an older release failed such a file, re-run it.
+  A source with no `hvcC` at all (`extradata_size` 0) fails to probe, so it never reaches the copy.
 
 ### `[dolby-vision]` warning on re-encode
 
@@ -421,6 +435,22 @@ instead of being overwritten.
   engage Dolby Vision and the `dvcC` box survives), plays correctly on Dolby Vision devices and keeps the
   source's size. Devices without Dolby Vision show the
   same wrong colours they would show for the source.
+- With `strip-dolby-vision: true` a profile 5 source still keeps Dolby Vision, because there is no base layer to
+  keep. The log line then starts `strip-dolby-vision is on but the source is Dolby Vision profile 5`.
+
+### `[strip-dolby-vision]`: Dolby Vision removed
+
+- `video.strip-dolby-vision: true` is set and the container's DOVI configuration record names a profile other
+  than 5 (for example 7 or 8). SMA-NG adds `-bsf:v dovi_rpu=strip=1` to HEVC and AV1 output, on copy and on re-encode. This drops the RPU and
+  the DOVI configuration record. For HEVC it also drops the profile 7 enhancement layer (NAL type 63).
+- The output plays as its base layer: HDR10 for profiles 7 and 8.1, HLG for 8.4, SDR for 8.2. MP4 output is
+  tagged `hvc1` and is not muxed with `-strict unofficial`.
+- H.264 output never carries Dolby Vision, so no filter is added there. Set the option to `false` (the default)
+  to keep Dolby Vision whenever the video stream is copied.
+- Dolby Vision is kept, with a `[strip-dolby-vision]` warning, in two cases. First, the FFmpeg build has no
+  `dovi_rpu` bitstream filter (it needs FFmpeg 7.1 or newer; the Docker image ships a newer one). Second, the
+  source has Dolby Vision frame metadata but no DOVI configuration record. The profile is then unknown, and it
+  could be profile 5. The job is not failed in either case.
 
 ### "QT FastStart failed" warning
 

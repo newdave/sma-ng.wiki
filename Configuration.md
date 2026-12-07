@@ -160,6 +160,17 @@ counts: deleted `completed`, `failed` and `cancelled` rows are added to an archi
 | `postopts` | list | | Extra FFmpeg options after codec options |
 | `regex-directory-replace` | string | `[^\w\-_\. ]` | Regex of characters replaced when sanitising directory names; loaded for compatibility and not currently consumed by the pipeline |
 
+FFmpeg 9.1 removed the global `-vsync` option and rejects numeric `-fps_mode` values: it accepts only `passthrough`,
+`cfr`, `vfr` and `auto`. Write `postopts: [-fps_mode, passthrough]` (formerly `-vsync 0`), `cfr` (1), `vfr` (2) or
+`auto` (-1). Existing configs keep working. SMA-NG rewrites them and logs a single-line `[fps-mode-legacy]` warning:
+
+- `-vsync N` and numeric `-fps_mode N` become the named mode, and `-vsync cfr` becomes `-fps_mode cfr`.
+- `drop` (discard timestamps) has no FFmpeg 9.1 equivalent and becomes `auto`, as does any unrecognised value.
+- A `-vsync` or `-fps_mode` pair in `preopts` is invalid before the input. SMA-NG moves it to the output options ahead
+  of `postopts`, so an explicit `postopts` value still wins, and applies the same rewrite and the `max-fps` rule.
+
+Unquoted YAML numbers in `preopts` and `postopts` (`postopts: [-vsync, 0]`) are read as strings.
+
 ### Output naming and overwrite safety
 
 SMA-NG never overwrites an existing file that is not the input it is replacing:
@@ -215,6 +226,7 @@ hardware tier to `full_sw`.
 | `max-level` | float | | Maximum H.264/H.265 level (e.g., `5.2`) |
 | `max-width` | int | `0` | Maximum output width (0 = no limit). On the QSV full-GPU pipeline the downscale is folded into the single `vpp_qsv` filter: the width is floored to even (it is a cap, never rounded up) and the height is derived from the source aspect ratio, so the picture is never stretched. Logged as `[adaptive-qsv-downscale]`. |
 | `max-fps` | float | `0` | Highest output frame rate (0 = keep the source rate). A source more than 0.2 % faster is re-encoded at a standard rate of its own family that fits under the cap, frames dropped evenly by ffmpeg (`-r:v`), logged as `[video-max-fps]`. With `max-fps: 25`: 23.976, 24 and 25 fps are kept; 50 becomes 25; 29.97, 47.95 and 59.94 become 23.976 (24000/1001); 30, 48 and 60 become 24. Halving (50 to 25, 47.95 to 23.976) is clean; 29.97 or 59.94 to 23.976 drops frames unevenly, which can judder on motion, and telecined content is not inverse-telecined. Dolby Vision profile 5 is never re-encoded, so it keeps its rate. A non-CFR `-fps_mode`/`-vsync` in `postopts` contradicts the cap and is dropped with a warning. |
+| `strip-dolby-vision` | bool | `false` | Remove Dolby Vision and keep the base layer (HDR10, HLG or SDR). Adds `-bsf:v dovi_rpu=strip=1` to HEVC and AV1 output, on copy and re-encode, which drops the RPU and the DOVI configuration record; HEVC also drops the profile 7 enhancement layer. Logged as `[strip-dolby-vision]`. Profile 5 (no base layer), a source without a DOVI configuration record, or an FFmpeg without `dovi_rpu` (needs 7.1 or newer) keeps Dolby Vision with a warning. See [Troubleshooting](Troubleshooting#strip-dolby-vision-dolby-vision-removed). |
 | `pix-fmt` | list | | Pixel format whitelist |
 | `dynamic-parameters` | bool | `false` | Pass HDR/color metadata to encoder |
 | `prioritize-source-pix-fmt` | bool | `true` | Keep source pix_fmt if in whitelist |
@@ -498,9 +510,13 @@ base:
 
 | Option | Type | Description |
 | ----------------- | ---- | -------------------------------------------------- |
-| `sorting` | list | Sort order. Default: `[language, channels.d, map, d.comment]` |
-| `default-sorting` | list | Sort order for default stream selection. Default: `[channels.d, map, d.comment]` |
+| `sorting` | list | Sort order. Default: `[language, d.comment, map]` |
+| `default-sorting` | list | Sort order for default stream selection. Default: `[d.comment, map]` |
 | `codecs` | list | Codec priority for sorting. Default: empty |
+
+Sort keys are listed in priority order: the first key decides the order and later keys only break ties.
+With the default `[language, d.comment, map]`, streams in `languages` come first, in list order; within a language,
+commentary goes last and the rest keep source order.
 
 ### base.audio.universal
 
@@ -538,7 +554,7 @@ Generates an additional stereo stream for device compatibility. Disabled unless 
 | `ignore-embedded-subs` | bool | `false` | Ignore subtitle streams already in the source: they are not copied and external-subtitle downloads treat the file as having none |
 | `force-default` | bool | `false` | Override the source default subtitle stream |
 | `unique-dispositions` | bool | `false` | One subtitle stream per disposition per language |
-| `ignored-dispositions` | list | | Skip subs with these dispositions |
+| `ignored-dispositions` | list | | Skip subs with these dispositions. `hearing_impaired` drops an SDH track only when the same language has a plain track that is kept (see below) |
 | `encoding` | string | | Manual character-set override passed to FFmpeg as `-sub_charenc` for every subtitle source. Rarely needed: external sidecar files have their encoding auto-detected per file (see below), and the detected value wins over this global setting for that file. |
 | `remove-bitstream-subs` | bool | `false` | Remove bitstream subtitle formats |
 | `include-original-language` | bool | `false` | Include original language subs |
@@ -576,9 +592,15 @@ Look for `[adaptive-subtitle-container]` in the log.
 
 | Option | Type | Default | Description |
 | -------------- | ---- | ------- | -------------------------------------------------------------- |
-| `sorting` | list | `[language, d.comment, d.default.d, d.forced.d]` | Sort order for selecting subtitle streams |
-| `burn-sorting` | list | `[language, d.comment, d.default.d, d.forced.d]` | Sort order used to pick the stream to burn in |
+| `sorting` | list | `[language, d.forced.d, d.default.d, d.comment]` | Sort order for selecting subtitle streams |
+| `burn-sorting` | list | `[d.forced.d, d.default.d, d.comment, language]` | Sort order used to pick the stream to burn in |
 | `codecs` | list | `[]` | Codec priority for sorting |
+
+As for audio, the first sort key has the highest priority and later keys only break ties.
+
+With `hearing_impaired` in `ignored-dispositions`, an SDH (hearing-impaired) track is kept when it is the only
+subtitle in its language. It also counts as that language being present, so it does not relax `languages` to
+"all languages". A plain image track counts as an alternative only when `embed-image-subs` keeps it.
 
 ### base.subtitle.cleanit
 
@@ -643,13 +665,18 @@ cover art, and their other tags are left unchanged.
 | `enabled` | bool | `false` | Rename output files using the templates below after conversion |
 | `tv-template` | string | Sonarr-style SxxExx | Template for standard (weekly) TV episodes |
 | `tv-airdate-template` | string | Sonarr daily style | Template for air-date (daily) TV episodes |
-| `movie-template` | string | Radarr-style | Template for movies |
+| `movie-template` | string | Radarr-style | Template for movies; the default keeps `{tmdb-N}` and `{edition-X}` tags |
 
 Naming data comes from the matching Sonarr/Radarr instance's parse API when
 the file path falls under a configured `services.*` path, with FFprobe,
 guessit, and TMDB as fallbacks. When the arr API does not supply them, the release source and release group come
 from the input (or original) filename via guessit, and the video codec token written in that name (for example
 `h264`) is kept only when the video stream is copied; a re-encode is named `x264`/`x265`.
+
+Movie templates may use the Plex/Radarr tags `{tmdb-{TmdbId}}` and `{edition-{Edition Tags}}`. They render as
+`{tmdb-693}` and `{edition-Remastered}`, and vanish when the id or edition is unknown. The TMDB id comes from the
+TMDB tag data or Radarr; the edition comes from Radarr or the release name via guessit. A custom `movie-template`
+that lacks these tags drops them from renamed files.
 A title that already ends in its own year is not given the year twice, and a year in the title is kept when the
 year field is missing or differs.
 
@@ -1038,8 +1065,8 @@ trigger setup.
    - NVENC and VAAPI: constant QP (`-qp`). H.264/HEVC default 23 (0-51 scale). `av1_nvenc` defaults to 110 on the
      AV1 0-255 qindex scale (about CRF 25-30). `av1_vaapi` has no `-qp`: it gets `-rc_mode CQP -global_quality`,
      with `global-quality` multiplied by 5 onto the qindex scale (22 becomes 110), or 110 when unset.
-   - Encoders with no usable quality mode: `h264_v4l2m2m`, `hevc_v4l2m2m`, `h264_omx`, `mpeg4` (divx), `libtheora`,
-     `h263`, `flv`, `mpeg1video`, `mpeg2video`, and VideoToolbox on Intel (x86_64 FFmpeg has no `-q:v`). They get a
+   - Encoders with no usable quality mode: `h264_v4l2m2m`, `hevc_v4l2m2m`, `mpeg4` (divx), `libtheora`, `h263`,
+     `flv`, `mpeg1video`, `mpeg2video`, and VideoToolbox on Intel (x86_64 FFmpeg has no `-q:v`). They get a
      fallback bitrate by output height (2160p 20000k, 1440p 10000k, 1080p 6000k, 720p 3000k, smaller 1500k). The
      fallback never exceeds `max-bitrate` (`[video-bitrate-fallback]`), and `min-bitrate` still raises it to the
      floor (`[video-min-bitrate]`).

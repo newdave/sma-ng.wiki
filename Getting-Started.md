@@ -13,7 +13,7 @@ It focuses on the minimum you need to understand to get a successful first run. 
 
 ## Requirements
 
-- Python 3.12 or newer (`mise install` provides 3.12)
+- Python 3.12 or newer (`mise install` provides 3.14)
 - FFmpeg and FFprobe (system install, or set `daemon.ffmpeg-dir` / `base.converter.ffmpeg`)
 - Python packages: `pyproject.toml` declares them. `mise run setup:deps` creates `venv/` and installs
   `setup/requirements.txt`; without mise, run `pip install -r setup/requirements.txt` inside your own virtualenv.
@@ -124,7 +124,7 @@ Then clone and set up the project:
 ```bash
 git clone https://github.com/newdave/sma-ng && cd sma-ng
 
-# Install Python 3.12, create venv, install dependencies
+# Install Python 3.14, create venv, install dependencies
 mise install
 mise run setup:deps
 
