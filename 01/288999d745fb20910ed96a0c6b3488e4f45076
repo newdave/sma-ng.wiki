@@ -1,0 +1,31 @@
+Configuration.md
+  s_ccde8c983d80b9::t_216bcf1e4d10cf 163-173,229,513-514,517-520,557,595-596,599-604,668,675-679,1068-1069
+Deployment.md
+  s_ccde8c983d80b9::t_e6215b70a679f5 417-418,420-421,470-471,473-475,482-502,548-552
+Docker-Quick-Start.md
+  s_ccde8c983d80b9::t_082538298b7220 31-32,481-483
+Getting-Started.md
+  s_ccde8c983d80b9::t_108a72e9d7c87b 16,127
+Hardware-Acceleration.md
+  s_ccde8c983d80b9::t_fb5edd6ce8ded2 24-28,95,278-291,427
+Migration-Guide.md
+  s_ccde8c983d80b9::t_94c2809cd1192f 137-153
+Troubleshooting.md
+  s_ccde8c983d80b9::t_9a3774b3556f57 342-350,412-416,438-453
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "01288999d745fb20910ed96a0c6b3488e4f45076",
+  "prompts": {},
+  "sessions": {
+    "s_ccde8c983d80b9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f28b3be-9d97-4bdf-9a8d-1ed8e8ab76f6",
+        "model": "caveman-auto"
+      },
+      "human_author": "David Hill <me@newdave.com>"
+    }
+  }
+}
