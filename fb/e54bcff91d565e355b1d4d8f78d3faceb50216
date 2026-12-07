@@ -1,0 +1,19 @@
+Deployment.md
+  s_edb33a6b3453af::t_2ad8f2f389ed29 417-418,421-422,474-475,480-481,493,524-527
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fbe54bcff91d565e355b1d4d8f78d3faceb50216",
+  "prompts": {},
+  "sessions": {
+    "s_edb33a6b3453af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "46462ae6-2fdf-4843-b502-4a7e43dd9244",
+        "model": "caveman-auto"
+      },
+      "human_author": "David Hill <me@newdave.com>"
+    }
+  }
+}
