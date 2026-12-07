@@ -1,0 +1,21 @@
+Deployment.md
+  s_edfa057753183b::t_f28c11aaba5d54 468-469
+Mise-Tasks.md
+  s_edfa057753183b::t_a07bfc16919a29 77-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dfadf1397a4619dffcc92051abd8c8e7c12aea3f",
+  "prompts": {},
+  "sessions": {
+    "s_edfa057753183b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ba126fe-c2a5-4a4d-af7a-7f7fa736b80a",
+        "model": "caveman-auto"
+      },
+      "human_author": "David Hill <me@newdave.com>"
+    }
+  }
+}
