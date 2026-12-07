@@ -1,0 +1,21 @@
+Configuration.md
+  s_afbd2058ca1243::t_1e8926f61a063d 229
+Troubleshooting.md
+  s_afbd2058ca1243::t_133dd091b7002f 438-454
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "33f2b19c79dda94ca54236609279c96e94d8ab1a",
+  "prompts": {},
+  "sessions": {
+    "s_afbd2058ca1243": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "47e9e4d7-acc8-45b6-a577-3721e8c0c768",
+        "model": "caveman-auto"
+      },
+      "human_author": "David Hill <me@newdave.com>"
+    }
+  }
+}
