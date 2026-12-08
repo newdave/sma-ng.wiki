@@ -1,0 +1,14 @@
+Configuration.md
+  h_0ffae09af89a2b 670-685,689-693
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1112969db3f0e8ae1e8267a0524ea6332dfa7db3",
+  "prompts": {},
+  "humans": {
+    "h_0ffae09af89a2b": {
+      "author": "David Hill <me@newdave.com>"
+    }
+  }
+}
