@@ -46,7 +46,10 @@ only from `sma-ng.yml` and has no CLI flag. The daemon refuses to start when no 
 
 The `daemon.host` and `daemon.port` keys exist in the schema and in `setup/sma-ng.yml.sample`, but `daemon.py` does not
 read them: the listen address always comes from `--host` and `--port`. The Docker image passes
-`--host 0.0.0.0 --port 8585`.
+`--host 0.0.0.0 --port 8585` in its `CMD`, so setting `daemon.host` or `daemon.port` in `sma-ng.yml` has no effect in
+a container. To change the published port, set `PORT` in the compose environment (it maps host `${PORT:-8585}` to
+container port `8585`); the container always listens on `8585`. Overriding the container's `CMD` to use another
+internal port also needs a matching health check, because the image `HEALTHCHECK` probes port `8585`.
 
 ---
 
@@ -107,9 +110,6 @@ reads `GET /api/metrics`. On a SQLite daemon it shows "Cluster Metrics Unavailab
 - **Cluster Nodes.** Each node's host, version, status, approval state, last command and last-seen time, with Approve,
   Reject, Drain, Pause, Resume, Restart, Shutdown and Delete actions. See [Node Management](#node-management).
 - **Cluster Logs.** A log table aggregated from every node, filterable by node and level and paged newest first.
-- **Cluster Base Config.** Refresh the shared base config, push this node's `sma-ng.yml` to it (Push from this
-  node), or Save an edited copy.
-  See [Centralised Base Config](#centralised-base-config).
 - **Danger zone.** Remove all failed jobs, remove all offline hosts, or wipe the entire job database. Each action asks
   for confirmation first. The deleted jobs still count toward the lifetime totals.
 
@@ -126,7 +126,9 @@ page opens a single in-page dialog asking for the key.
 - **Cancel.** Cancel (or Escape) stops asking and shows an "API key required: enter key" button in the corner, which
   reopens the dialog.
 - **No key configured.** When the daemon has no API key, or the browser is inside `daemon.trusted-networks`,
-  the pages work without a dialog.
+  the pages work without a dialog. Their actions still have to be same-origin, and, when `daemon.allowed-hosts` is
+  set, reach the daemon by a listed name; see
+  [Cross-site and DNS-rebinding protection](#cross-site-and-dns-rebinding-protection).
 
 To forget a stored key, clear the site data for the daemon's address in your browser.
 
@@ -169,13 +171,12 @@ returns more detail when credentials are supplied.
 | `GET` | `/jobs/<id>/ffmpeg-stderr` | Yes | Stored ffmpeg stderr of a failed conversion, as text |
 | `GET` | `/paths` | Yes | Path roots this daemon serves (routing, scan, audit and path-rewrite sources) |
 | `GET` | `/configs` | Yes | Loaded config, default arguments, routing rules and job status |
-| `GET` | `/browse` | Yes | List directories and media files inside configured roots. Query: `?path=/dir` |
+| `GET` | `/browse` | Yes | List directories and media files inside configured roots. Query: `path`, `limit`, `offset` |
 | `GET` | `/scan` | Yes | Filter unscanned paths. Query: `?path=/a.mkv&path=/b.mkv` |
 | `GET` | `/logs` | Yes | List log files with metadata |
 | `GET` | `/logs/<name>` | Yes | Log content. Query: `lines`, `level`, `job_id`, `offset` |
 | `GET` | `/logs/<name>/tail` | Yes | Entries after a byte offset. Query: `?offset=<bytes>` (required) |
 | `GET` | `/cluster/logs` | Yes | Aggregated cluster logs. Query: `node_id`, `level`, `limit`, `offset` (PostgreSQL only) |
-| `GET` | `/admin/config` | Yes | Shared cluster base config (PostgreSQL only) |
 | `GET` | `/library/audit` | Yes | List recent audit runs. Query: `?limit=50&offset=0` |
 | `GET` | `/library/audit/<id>` | Yes | One audit run with per-node progress |
 | `GET` | `/library/findings` | Yes | List findings. Query: `status`, `kind`, `path`, `limit`, `offset` |
@@ -195,13 +196,12 @@ returns more detail when credentials are supplied.
 | `POST` | `/reload` | Yes | Reload `sma-ng.yml` without restarting |
 | `POST` | `/restart` | Yes | Graceful restart. Query: `?node=<id>` targets one node (PostgreSQL) |
 | `POST` | `/shutdown` | Yes | Graceful shutdown. Query: `?node=<id>` targets one node (PostgreSQL) |
-| `POST` | `/scan/filter` | Yes | Filter unscanned paths for large lists. Body: `{"paths": [...]}` |
-| `POST` | `/scan/record` | Yes | Mark paths as scanned. Body: `{"paths": [...]}` |
-| `POST` | `/admin/nodes/<node_id>/<action>` | Yes | Node action: `approve`, `reject`, `drain`, `pause`, `resume`, `restart`, `shutdown`, `delete`, `push-config` |
-| `POST` | `/admin/config` | Yes | Store the shared cluster base config (PostgreSQL only) |
+| `POST` | `/scan/filter` | Yes | Filter unscanned paths for large lists. Body: `{"paths": [...]}` (strings; anything else is 400) |
+| `POST` | `/scan/record` | Yes | Mark paths as scanned. Body: `{"paths": [...]}` (strings; anything else is 400) |
+| `POST` | `/admin/nodes/<node_id>/<action>` | Yes | Node action: `approve`, `reject`, `drain`, `pause`, `resume`, `restart`, `shutdown`, `delete` |
 | `POST` | `/admin/delete-failed` | Yes | Delete every failed job |
 | `POST` | `/admin/delete-offline-nodes` | Yes | Delete every node that is not online |
-| `POST` | `/admin/delete-all-jobs` | Yes | Delete every job |
+| `POST` | `/admin/delete-all-jobs` | Yes | Cancel running jobs, then delete every job |
 | `POST` | `/library/audit` | Yes | Trigger an audit. Body: `{"paths": [...]}` (optional; default `daemon.audit.paths`) |
 | `POST` | `/library/findings/<id>/ack` | Yes | Acknowledge a finding |
 | `POST` | `/library/findings/<id>/dismiss` | Yes | Dismiss a finding |
@@ -221,8 +221,8 @@ The node actions are described under [Node Management](#node-management). The `d
 caller from the optional `X-Actor` request header (default `admin-ui` or `api`).
 
 **`GET /jobs` parameters:** `status` is one of `pending`, `running`, `completed`, `failed` or `cancelled`. `search`
-matches part of the path; it ignores `offset` and returns at least 200 rows. `profile` (alias `library`) matches the
-routing profile that queued the job. `sort` is `created` (default, newest first), `created_asc`, `priority`, `profile`
+matches part of the path, case-insensitively and literally (`%` and `_` are not wildcards); it ignores `offset` and returns at least 200 rows. `profile` (alias
+`library`) matches the routing profile that queued the job. `sort` is `created` (default, newest first), `created_asc`, `priority`, `profile`
 or `status`; an unknown value falls back to `created`. Rows use an explicit column list that omits `ffmpeg_stderr` and
 the captured `output` (up to 1 MiB each per job). Read them with `GET /jobs/<id>/ffmpeg-stderr` and
 `GET /jobs/<id>/output`. `limit` defaults to `100`, and values above `500` are clamped to `500`.
@@ -281,15 +281,15 @@ root, including one that reaches outside through `..` or a symlink, is refused w
 `Path is outside configured media roots` and queues nothing. A daemon with no roots configured accepts any path.
 Symlinks inside a root that point outside it are therefore refused; submit the real path or add its root.
 
-The JSON body may name the path as `path`, `file` or `input`, and may add `max_retries` (an integer). A directory path
-queues one job per media file. An optional `X-SMA-Request-Source` header labels the request in the Prometheus job
+The JSON body may name the path as `path`, `file` or `input`, and may add `max_retries` (an integer
+from 0 to 10; a smaller value counts as 0 and a larger one as 10). A directory path queues one job per media file. An optional `X-SMA-Request-Source` header labels the request in the Prometheus job
 counters; an unrecognised value is recorded as `webhook` (`cli` for `POST /jobs`).
 
 **Responses.** The generic webhook, `/convert` and `POST /jobs` (for `convert`) answer with these status codes:
 
 | Code | Meaning |
 | ---- | ------- |
-| `202` | Queued. A file returns `job_id`, `path`, `config`, `profile`, `log_file`, `config_busy` and `pending_jobs`. A directory returns the `queued`, `duplicates` and `skipped` lists with their counts. |
+| `202` | Queued. A file returns `job_id`, `path`, `config`, `profile`, `log_file`, `config_busy` and `pending_jobs`. A directory returns the `queued`, `duplicates` and `skipped` lists with their counts; `skipped` lists at most 1000 entries (`skipped_truncated` is `true` when more were skipped, and `skipped_count` stays exact). |
 | `200` | Not queued: `{"status": "duplicate"}` (already pending or running), `{"status": "skipped", "reason": ...}` (`same_as_output_extension`, `recycle_bin` or `recently_completed`), or `{"status": "empty"}` (a directory without media files). |
 | `400` | Invalid body, a forbidden argument, a path that does not exist or lies in a recycle bin, a `config` that is not the daemon's own, or `reason: no_routing_match` under `strict-routing`. |
 | `401` | Missing or invalid credentials. |
@@ -321,7 +321,7 @@ curl -X POST http://localhost:8585/jobs \
 | `path` | required | File or directory, as the daemon sees it |
 | `kind` | `convert` | `convert`, `preview`, `repair`, `audit` or `rename` |
 | `args` | `[]` | Extra tool arguments (list, or one string split like a shell) |
-| `profile` | routing | Profile for `convert` and `preview`; otherwise chosen by path routing |
+| `profile` | routing | Profile for `convert` and `preview`; otherwise chosen by path routing. Must be defined under `profiles:`, else `400` with the known `profiles` list |
 | `priority` | `0` (`preview`: `100`) | Queue priority |
 
 | Kind | Runs | Directory | Success |
@@ -343,7 +343,8 @@ job returns `202 {"status": "queued", "job_id": ..., "kind": ...}`. A preview de
 starts before other pending jobs as soon as a worker is free.
 
 **Telemetry.** Before converting, `manual.py` logs a single-line `sma.job.summary` JSON event with the source video and
-audio facts and duration; after converting it logs one for the output. The worker stores them on the job as
+audio facts and duration; after converting it logs one for the output. Each is also sent to the worker as an
+[event frame](#child-events). The worker stores them on the job as
 `source_*` and `dest_*` columns (video codec, width, height, audio codec, channels, HDR class) plus
 `source_duration_seconds`, on success and on failure (source side only if the conversion failed). The HDR class is one
 of `sdr`, `hdr10`, `hdr10plus`, `dolby_vision` or `hlg`. Dolby Vision is detected from the container's DOVI
@@ -420,7 +421,8 @@ Trusted networks: `daemon.trusted-networks` lists client networks (CIDR or singl
 requests pass authentication without a key or Basic credentials. The check uses the TCP peer address only;
 `X-Forwarded-For` is ignored, so put a reverse proxy outside the trusted range or terminate auth at the proxy. With
 the LAN listed, the web UI never shows the API key dialog on that LAN and `/status` returns the full payload.
-Everyone outside the list still needs the key. The default is an empty list. Write IPv4 ranges in IPv4 form; an
+Everyone outside the list still needs the key. A `/0` entry (`0.0.0.0/0`, `::/0`) is rejected at config load because it
+would disable authentication for every client. The effective set is logged at startup. The default is an empty list. Write IPv4 ranges in IPv4 form; an
 IPv4 client is matched against IPv4 entries only.
 
 ```yaml
@@ -433,9 +435,7 @@ daemon:
 Trust comes with three caveats:
 
 - A browser on a trusted network could be driven by a hostile page. Requests that are allowed only because of the
-  network therefore must be same-origin: a `POST`, `PUT`, `PATCH` or `DELETE` whose `Origin` header names another
-  host gets `403 Cross-origin request rejected`. Requests that carry the key are not subject to this check, and
-  non-browser clients send no `Origin`.
+  network therefore must be same-origin; see [Cross-site and DNS-rebinding protection](#cross-site-and-dns-rebinding-protection).
 - Inside Docker with `ports:` publishing (the bundled compose file), connections that pass through docker-proxy,
   such as host-loopback and IPv6 clients when the daemon binds IPv4, arrive with the bridge gateway (for example
   `172.17.0.1`) as the peer address. Trusting that address or `172.16.0.0/12` trusts every such client, and
@@ -443,12 +443,78 @@ Trust comes with three caveats:
 - `0.0.0.0/0` or `::/0` turns authentication off for everyone. The daemon start log shows how many trusted
   networks are exempt.
 
+`/browse` pages its listing, directories first and then files: `limit` defaults to `5000` (maximum `20000`) and
+`offset` to `0`. The response carries `total`, `offset`, `limit` and `has_more`; request the next page with
+`offset` set to the number of entries already received.
+
 `/browse` only lists paths inside the configured routing and scan roots (symlinks are resolved first). A path outside
 them returns `403`. Parent directories of a root can be listed to navigate down, but show only the entries leading to a
 root.
 
 Request limits: bodies larger than 1 MiB are rejected with `413`; non-integer or negative `limit`, `offset`, `days`,
-`lines`, or `Content-Length` values return `400` with a JSON error.
+`lines`, or `Content-Length` values return `400` with a JSON error. So does a body that is not valid UTF-8, or that
+is not a JSON object where an endpoint expects one (for example a list or a bare number). An unexpected server error
+is logged as one line, `HTTP request from <address> failed: <exception class>`, without the request content.
+
+Connection limits: a client that sends nothing for 30 seconds (idle, a stalled header or a stalled body) is
+disconnected without a response, and a single response write that takes longer than 30 seconds is abandoned. A slow
+client that keeps sending, such as a 1 MiB upload over a poor link, is not cut off. The daemon serves at most 64 connections at once; a connection beyond that gets an immediate
+`503 Service Unavailable` with `Retry-After: 1` and is closed, and the log shows `HTTP connection limit (64) reached`
+at most once a minute. Clients that poll (`sma`, the dashboard, log tails) open a new connection per request, so
+they retry on the next poll.
+
+### Cross-site and DNS-rebinding protection
+
+A request that needs no key, because no API key or Basic credentials are configured or because the client is in
+`daemon.trusted-networks`, passes two extra checks. Requests that carry a valid key or Basic credentials skip both.
+
+- **Cross-site requests.** A `POST`, `PUT`, `PATCH` or `DELETE` that a browser sent on behalf of another site gets
+  `403 Cross-origin request rejected`. The daemon treats a request as cross-site when the browser's `Sec-Fetch-Site`
+  header says `cross-site`, or, without that header, when the `Origin` header names a host other than `Host` or
+  `X-Forwarded-Host` (or is `null`). `Sec-Fetch-Site: same-origin` is accepted even when a reverse proxy rewrites
+  `Host`. `curl`, `sma`, Sonarr, Radarr and the trigger scripts send no `Origin`, so they are not affected. `GET`
+  requests are not checked. This check alone does not stop DNS rebinding: a rebound page is same-origin to the
+  browser.
+- **Unknown host names.** A hostile page can point its own DNS name at your daemon (DNS rebinding) and then read and
+  write through the browser as if it were same-origin. To block that, list the names you reach the daemon by in
+  `daemon.allowed-hosts`. A keyless request whose `Host` header names anything else gets `403 Host not allowed`, and
+  keyless `/health` and `/status` calls get the minimal view. IP addresses, `localhost` and requests without a `Host`
+  header always pass. Names are matched exactly (no wildcards), without the port and case-insensitively;
+  internationalised names are stored in their ASCII (`xn--`) form.
+
+The Host check applies to every keyless request, browser or not, because a rebinding `GET` looks exactly like `curl`.
+So list every name your clients use, not only the one you type into the browser: the Docker service or container name
+(`sma-ng`) that Sonarr, Radarr, the trigger scripts and the `sma` command call, any DNS names, and the name a reverse
+proxy forwards. A client that reaches the daemon by an unlisted name without the key gets `403 Host not allowed`.
+
+```yaml
+daemon:
+  trusted-networks:
+    - 10.30.0.0/16
+  allowed-hosts:
+    - sma.example.lan
+    - sma-ng
+```
+
+The default `allowed-hosts: []` checks no `Host`. Without it, a keyless daemon is open to DNS rebinding from any page
+a browser on the network visits; set `allowed-hosts`, or require an API key and leave `trusted-networks` empty. At
+start the daemon logs `Host allow-list: N name(s)`, or, when keyless access is possible and the list is empty, the
+warning `Keyless access is open to DNS rebinding: set daemon.allowed-hosts ...`.
+
+**Behind a reverse proxy.** A plain-HTTP proxy that rewrites `Host` (nginx's default `proxy_pass` behaviour) gives
+the daemon its upstream address as `Host`, and browsers send no `Sec-Fetch-Site` on plain HTTP, so dashboard actions
+look cross-site unless the proxy passes the public name. Either keep the original `Host` or add `X-Forwarded-Host`
+(browsers cannot set that header on a cross-site request, and the daemon answers no CORS preflight):
+
+```nginx
+location / {
+  proxy_pass http://sma-ng:8585;
+  proxy_set_header Host $http_host;              # or keep Host and add:
+  proxy_set_header X-Forwarded-Host $http_host;
+}
+```
+
+With `proxy_set_header Host`, add the public name to `allowed-hosts` when the list is set.
 
 ---
 
@@ -541,6 +607,7 @@ shown here.
 | `username` / `password` | Optional HTTP Basic credentials, accepted on the same routes as the API key (default: empty). |
 | `db-url` | SQLite (`sqlite:////data/sma-ng.db`) or PostgreSQL URL for job persistence. Required; the daemon refuses to start without it. It is read only from `sma-ng.yml`. |
 | `trusted-networks` | Client networks (CIDR or address) exempt from the API key, by TCP peer address (default: `[]`). See [Authentication](#authentication) |
+| `allowed-hosts` | Host names allowed in the `Host` header of keyless requests; IP addresses and `localhost` always pass (default: `[]`, no check). See [Authentication](#authentication) |
 | `ffmpeg-dir` | Directory containing `ffmpeg`/`ffprobe` binaries, prepended to PATH for each conversion |
 | `node-id` | Stable identity in cluster mode (auto-generated UUID on first start; override for human-readable identity) |
 | `media-extensions` | File extensions treated as media for directory submission, scanning and `/browse` (default: `.mkv`, `.m4v`, `.avi`, `.mov`, `.wmv`, `.ts`, `.flv`, `.webm`) |
@@ -555,20 +622,20 @@ shown here.
 | `heartbeat-interval` | Seconds between cluster heartbeat updates (PostgreSQL only, default `30`). CLI `--heartbeat-interval` overrides. |
 | `stale-seconds` | Seconds without a heartbeat before a node is declared stale and its running jobs requeued (PostgreSQL only, default `120`). CLI `--stale-seconds` overrides. |
 | `progress-log-interval` | Seconds between progress log lines for in-flight conversions (default `30`) |
-| `recycle-bin-max-age-days` | Delete recycle-bin media files older than this many days (default: `30`, `0` = disabled) |
-| `recycle-bin-min-free-gb` | Delete oldest recycle-bin files when free space on the mount drops below this many GiB (default: `50`, `0` = disabled) |
+| `recycle-bin-max-age-days` | Opt-in: delete recycle-bin media files older than this many days (default: `0` = keep forever) |
+| `recycle-bin-min-free-gb` | Delete oldest recycle-bin files when free space on the mount drops below this many GiB (default: `0` = disabled) |
 | `recycle-bin-interval-seconds` | Seconds between recycle-bin cleanup sweeps (default: `300`, minimum `60`) |
 | `job-dedupe-window-seconds` | Skip a path whose job completed within this many seconds, for the scanner and webhooks alike (default: `21600`, `0` = disabled). See [Duplicate Suppression](#duplicate-suppression). |
 | `job-retention-days` | Opt-in: delete completed, failed and cancelled jobs older than this many days (default: `0` = keep forever; a positive value permanently deletes job rows; lifetime `/stats` totals are kept) |
-| `log-ttl-days` | Cluster mode: days to keep log entries in PostgreSQL (default `30`, `0` = never delete) |
-| `node-expiry-days` | Cluster mode: hard-delete offline nodes after this many days (default `7`, `0` = disabled) |
+| `log-ttl-days` | Cluster mode: delete PostgreSQL log entries older than this many days (default `0` = keep forever) |
+| `node-expiry-days` | Cluster mode: hard-delete offline nodes after this many days (default `0` = keep forever) |
 | `log-archive-dir` | Cluster mode: directory for the gzipped JSONL archive of cluster logs (default: empty, archiving disabled) |
 | `log-archive-after-days` | Cluster mode: move logs older than this many days from the database to `log-archive-dir` (default `7`; `0` = disabled) |
-| `log-delete-after-days` | Cluster mode: delete archived log files older than this many days (default `30`; `0` = keep forever) |
+| `log-delete-after-days` | Cluster mode: delete archived log files older than this many days (default `0` = keep forever) |
 | `concurrency-budget` | Per-node encoder-capacity budget summed over running jobs' `concurrency-cost` (default: `workers`; see [Configuration](Configuration#profilesnameconcurrency-cost--daemonconcurrency-budget)) |
 | `storage-janitor-interval-seconds` | Seconds between storage-janitor sweeps of leftover `*.sma` / `*.smatmp` / zero-byte `*.mp4` in `output-directory` (default: `900`; `<=0` or `null` disables) |
 | `storage-janitor-max-age-seconds` | Minimum age in seconds before the janitor deletes a leftover file (default: `21600`; `<=0` or `null` disables) |
-| `storage-clear-on-start` | Wipe `output-directory` at daemon startup (default: `true`; see [Storage management](#storage-management--output-directory-clear-on-start)) |
+| `storage-clear-on-start` | Remove leftover SMA temp files from `output-directory` at daemon startup (default: `false`; see [Storage management](#storage-management--output-directory-clear-on-start)) |
 | `config-watch` | Config-file watcher: `enabled` (`true`), `interval-seconds` (`5`), `debounce-seconds` (`2`); see [Auto-reload](#auto-reload-on-file-change) |
 | `audit` | Library audit settings (`enabled`, `paths`, `interval-seconds`, `skip-dirs`, `auto-fix.*`, ...); see [Library Audit](Library-Audit) |
 
@@ -639,6 +706,33 @@ to the per-config log at that level. Traceback continuation lines (starting with
 level of the record before them. Raw FFmpeg output has no token and stays at `INFO`. As a result,
 `GET /logs/<name>?level=WARNING` and `?level=ERROR` return conversion warnings and errors instead of only
 daemon-level records. The token is only added with `--job-id`; manual runs print unchanged output.
+
+### Child events
+
+With `--job-id`, `manual.py` also reports job facts to the worker as event frames on its stdout. A frame is one line:
+`SMA_EVENT` and a space, then a compact JSON object whose `type` field names the event. The worker reads job facts only
+from frames. It never writes a frame to the per-config log or to the job's stored output, and it ignores event types it
+does not know.
+
+| `type` | Sent by | Carries | Worker uses it for |
+| --- | --- | --- | --- |
+| `sma.job.summary` | `manual.py`, before and after converting | source/output media facts, duration, copy encoder | telemetry columns, progress percent |
+| `ffmpeg.attempts` | `MediaProcessor`, once per ladder run | tiers, failure classes, encoder | `/health` fallback counters, failure cause, encoder |
+| `output.verify` | `MediaProcessor`, when output verification fails | failure class, short reason | failure cause and reason |
+| `ffmpeg.progress` | `MediaProcessor`, per FFmpeg stats line | `time_seconds`, `fps`, `speed`, `bitrate_kbps` | the running job's `progress` |
+| `sma.final_output` | `manual.py`, after a successful conversion | final output `path` after renames | the "completed successfully" log line |
+
+The human log lines are unchanged: the `ffmpeg.attempts`, `output.verify` and `sma.job.summary` JSON records and the
+`SMA_FINAL_OUTPUT: <path>` line are still logged, so log searches and dashboards keep working. Only the raw FFmpeg
+stats lines are replaced by `ffmpeg.progress` frames; the throttled `Progress:` log line is unchanged. Without
+`--job-id` no frames are printed, and a non-terminal run prints the raw stats lines as before.
+
+The worker always runs the `manual.py` of its own install, so a daemon never runs an older child. After an in-place
+update of a non-Docker install (for example `git pull`) while the daemon runs, the old daemon process runs the new
+child until it restarts. That daemon does not know `ffmpeg.progress` frames: it writes each one (about two a second)
+as an `INFO` line to the per-config log and the job's stored output, and `GET /jobs/<id>` shows no `progress`. Job
+facts are not counted twice. Restart the daemon after an in-place update. Docker images ship the daemon and child
+together and are not affected.
 
 ### FFmpeg Failure Sidecars
 
@@ -726,7 +820,7 @@ Structured timestamps returned by the daemon API use the daemon host's local tim
 | `lines` | `500` | Maximum lines to return (newest; max 2000) |
 | `level` | — | Minimum log level filter: `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` |
 | `job_id` | — | Filter entries to a specific job; scans the live file and rotated backups |
-| `offset` | — | Return content starting from this byte offset (auto-resets on log rotation) |
+| `offset` | — | Return content from this byte offset, at most 2 MiB per request (auto-resets on log rotation) |
 
 With `job_id`, the daemon streams the live log and its rotated backups (`<log>.1` to `<log>.5`, at most 10 MB each)
 instead of only the last lines, so jobs that scrolled out of the tail still return their entries (oldest first, newest
@@ -738,7 +832,9 @@ instead of only the last lines, so jobs that scrolled out of the tail still retu
 curl -H "X-API-Key: SECRET" "http://localhost:8585/logs/sma-ng/tail?offset=51200"
 ```
 
-Use the `file_size` from each response as the `offset` for the next request. The `offset` parameter is required; a
+Use `next_offset` from each response as the `offset` for the next request (it is absent only on a plain tail read; fall
+back to `file_size` then). A single poll reads at most 2 MiB, cut at the last complete line, so a large backlog arrives
+over several polls and `next_offset` can be smaller than `file_size`. The `offset` parameter is required; a
 request without it returns `400`. If the offset is larger than the file (the log rotated), reading restarts at the
 beginning. The dashboard log viewer uses this automatically in live mode.
 
@@ -787,7 +883,10 @@ never prune that table. A file is recorded there when it is queued, already has 
 job complete within `job-dedupe-window-seconds` (`recently_completed`). Files skipped for `strict-routing`, because
 they already match the output extension, because they sit in a recycle bin, or because their routing-profile lookup
 failed stay unrecorded and are re-checked on
-every scan, so a later config or routing change picks them up. Any file whose extension matches `media-extensions`
+every scan, so a later config or routing change picks them up. The one exception: the running scanner remembers
+files it skipped because they already match the output extension and passes over them until the config is reloaded
+or the daemon restarts, so an already-converted library is not re-evaluated file by file on every scan. A reload or
+shutdown stops a scan in progress at the next directory. Any file whose extension matches `media-extensions`
 is eligible for submission. `.mp4` is excluded from the default list to avoid re-processing already-converted
 output; add it explicitly if you want scanning to pick it up.
 
@@ -842,15 +941,15 @@ The daemon automatically purges old media files from every `recycle-bin` directo
 
 | Trigger | Key | Default | Behaviour |
 | -------------- | -------------------------- | ------- | ------------------------------------------------------------------------------- |
-| Age | `recycle-bin-max-age-days` | `30` | Delete files whose last-modified time is older than N days |
-| Space pressure | `recycle-bin-min-free-gb` | `50` | Delete the oldest files first until free space on the mount point exceeds N GiB |
+| Age | `recycle-bin-max-age-days` | `0` | Delete files whose last-modified time is older than N days (`0` = never delete by age) |
+| Space pressure | `recycle-bin-min-free-gb` | `0` | Delete the oldest files first until free space on the mount point exceeds N GiB (`0` = never) |
 
-Set either key to `0` to disable that trigger independently.
+Both triggers are opt-in and off by default. Set either key to `0` to disable that trigger independently.
 
 ```yaml
 daemon:
-  recycle-bin-max-age-days: 30
-  recycle-bin-min-free-gb: 50
+  recycle-bin-max-age-days: 90  # opt in; the default 0 keeps media forever
+  recycle-bin-min-free-gb: 50  # opt in; the default 0 never deletes for space
   recycle-bin-interval-seconds: 300
 ```
 
@@ -898,14 +997,13 @@ whether or not the janitor runs; see [Metrics](Cluster-Metrics).
 
 ## Storage management — output-directory clear on start
 
-When `daemon.storage-clear-on-start: true` (the default), the daemon wipes every entry under
-`base.converter.output-directory` once at startup, after registering the output-dir capacity gauges and before any
-worker thread starts. SMA-NG has no transcode-resume across restarts, so any leftover `.sma` / `.smatmp` / partial
-`.mp4` from the previous process is dead weight that only wastes disk and confuses the storage janitor's age-based
-sweep.
+When `daemon.storage-clear-on-start: true` (opt-in; the default is `false`), the daemon removes leftover SMA temporary
+files from `base.converter.output-directory` once at startup, before the worker pool starts: `*.<temp-extension>`
+(default `.sma`), `*.smatmp` and zero-byte `*.mp4`, each only when older than one minute so another node's active
+output in a shared directory survives. Final outputs, other files and sub-directories are never deleted. SMA-NG has no
+transcode-resume across restarts, so these leftovers are dead weight; the periodic storage janitor removes them as well.
 
-Set `daemon.storage-clear-on-start: false` if `output-directory` is your final destination rather than a temp staging
-path. The cleared event is logged as a single-line `{"event":"storage.clear_on_start","output_dir":...,"freed_bytes":N}`.
+The result is logged as a single-line `{"event":"storage.clear_on_start","output_dir":...,"freed_bytes":N}`.
 
 ## Profile concurrency caps and the claim-time advisory lock
 
@@ -1038,7 +1136,6 @@ curl -X POST http://localhost:8585/stats/archive \
 | `cluster_nodes` | Node registry, approval state and heartbeats (PostgreSQL) |
 | `node_commands` | Audit trail of drain, pause, restart and shutdown commands (PostgreSQL) |
 | `logs` | Cluster-wide log entries (PostgreSQL) |
-| `cluster_config` | Shared base config pushed from the admin page (PostgreSQL) |
 
 ---
 
@@ -1199,6 +1296,10 @@ The daemon resolves its identity in this priority order on every startup:
 1. `daemon.node-id` already persisted in `sma-ng.yml`. Preserves any UUID an earlier daemon generated so existing approved rows in `cluster_nodes` stay attached to this node.
 2. A fresh UUID, generated on the spot and persisted to `sma-ng.yml`. If the persist fails (read-only config dir, wrong uid), the daemon logs a warning and keeps the in-memory UUID for that run; the next restart will generate a new one.
 
+On startup a SQLite daemon requeues every `running` job, whatever node id claimed it, so a changed id never
+leaves jobs stuck. A PostgreSQL daemon requeues only its own node id's running jobs; stale-node recovery requeues
+the rows of an id that stopped sending heartbeats.
+
 ```yaml
 daemon:
   # Optional: pin a human-readable identity.
@@ -1254,7 +1355,7 @@ The default heartbeat interval is 30 seconds (`--heartbeat-interval`). Commands 
 and their status (`pending` → `executing` → `done` / `failed`) is recorded in the `node_commands`
 table for auditability.
 
-Remote commands can also be issued via the API. The `approve`, `reject`, `delete` and `push-config` actions work the
+Remote commands can also be issued via the API. The `approve`, `reject` and `delete` actions work the
 same way:
 
 ```bash
@@ -1270,8 +1371,7 @@ curl -X POST "http://localhost:8585/admin/nodes/media-server-2/resume" -H "X-API
 
 `approve` and `reject` accept an optional JSON body `{"note": "..."}` and answer `200`. `drain`, `pause`, `resume`,
 `restart` and `shutdown` answer `202` with `{"status": "<action>_requested", "nodes": [...]}`. `delete` answers `200`.
-`push-config` stores this daemon's config as the shared base config and answers `200` (`503` when no config file is
-loaded). An unknown node returns `404` and an unknown action returns `404`.
+An unknown node returns `404` and an unknown action returns `404`.
 
 Or, from your operator workstation, via mise wrappers that target each
 host's local daemon (uses the host key as `node_id`):
@@ -1291,6 +1391,13 @@ zero-loss upgrade, recover a stale node — see
 
 All nodes write log entries to the shared `logs` PostgreSQL table. The Cluster Logs section of the admin page
 aggregates entries from every node.
+
+Each node writes its records from a background thread in batches of 50, or every 5 seconds when fewer are
+waiting, so a record appears in the table within about 5 seconds. Pending records are written when the daemon
+shuts down or restarts. A slow or unavailable database never blocks logging: if the in-memory queue fills
+(10,000 records) further records are dropped, and failed inserts are reported at most once a minute as a
+`Could not store N log record(s) in the database` warning in the node's local log. Each stored message is one
+line: line breaks, including those in exception tracebacks, appear as ` ⏎ `.
 
 Filter controls:
 
@@ -1321,51 +1428,19 @@ Log entries older than `daemon.log-ttl-days` are deleted automatically. Cleanup 
 heartbeat after startup and then at most once an hour per node, and is idempotent — multiple nodes running cleanup concurrently produce no
 duplicate deletions.
 
-Set `log-ttl-days: 0` in `sma-ng.yml` to disable automatic cleanup entirely.
+Cleanup is off by default (`log-ttl-days: 0` keeps logs forever); set a positive number of days to opt in.
 
-### Centralised Base Config
+When log archival is active (`log-archive-dir` set and `log-archive-after-days` above `0`, see Log Archival),
+`log-ttl-days` does not delete anything. The archiver is then the only thing that removes log rows, and it deletes
+only rows it has written to an archive file, so no log is lost before it is archived. Rows that could not be
+archived stay in the database and are retried every hour.
 
-When multiple nodes share a PostgreSQL backend, you can push a shared base configuration to the
-database so every node uses consistent defaults without duplicating `sma-ng.yml` files.
+### Config Is Per Node
 
-**How it works:**
-
-- One node pushes its current config to the shared `cluster_config` table via the admin UI or API.
-- On each config reload, every node fetches the DB base config and merges it with its local
-  `sma-ng.yml`. Local values always win — the DB config is a source of shared defaults, not
-  an override.
-- Secrets (`api-key`, `db-url`, `username`, `password`, `node-id`) are stripped before writing
-  to the database and never replicated to other nodes.
-
-**Push from the admin UI:**
-
-Open the Cluster Base Config section of the admin page and click **Push from this node** to write the
-current node's `sma-ng.yml` to the database (secrets stripped). All nodes will pick it up on
-their next config reload or heartbeat tick. **Refresh** reloads the stored copy and **Save** writes your edits.
-
-**Read/write via API:**
-
-```bash
-# Read the current DB base config
-curl -H "X-API-Key: SECRET" http://localhost:8585/admin/config
-
-# Write a new base config (YAML body as JSON-encoded string)
-curl -X POST -H "X-API-Key: SECRET" -H "Content-Type: application/json" \
-  -d '{"config": {"video": {"preset": "fast"}, "daemon": {"log-ttl-days": 14}}}' \
-  http://localhost:8585/admin/config
-```
-
-`GET /admin/config` returns `{"config": {...}}`, with an empty object when no cluster config has been stored yet.
-`POST /admin/config` accepts the same shape (a bare object is also accepted), strips the secrets and answers
-`{"status": "saved"}`. Both answer `503` on a SQLite daemon.
-
-**Merge semantics:**
-
-1. Local `sma-ng.yml` is parsed first and applied.
-2. If a distributed DB is configured, the DB base config is fetched.
-3. Only keys *explicitly present* in the local `sma-ng.yml` override DB values. Keys absent
-   from the local file fall through to the DB-provided value.
-4. If the DB fetch fails, the node continues with local settings and logs a warning.
+Each node reads its own `sma-ng.yml`; the daemon never merges config from the database. `mise run deploy:config`
+builds and pushes that file to every host. There is no shared cluster config: the former `/admin/config` and
+`/admin/nodes/<node_id>/push-config` endpoints were removed and return `404`. Existing PostgreSQL databases keep
+their unused `cluster_config` table; new databases do not create it, and it is safe to drop by hand.
 
 ### Node Expiry
 
@@ -1377,9 +1452,9 @@ Configure the expiry threshold in `sma-ng.yml`:
 
 ```yaml
 daemon:
-  # Days after which offline nodes are hard-deleted from the registry (default 7).
-  # Set to 0 to disable automatic node expiry.
-  node-expiry-days: 7
+  # Days after which offline nodes are hard-deleted from the registry (default 0).
+  # 0 keeps node records forever; set a positive number to opt in.
+  node-expiry-days: 30
 ```
 
 When a node's `last_seen` timestamp is older than `node-expiry-days`, the node row and all
@@ -1391,14 +1466,15 @@ nodes are never expired automatically regardless of the threshold.
 ### Log Archival
 
 By default, log rows older than `log-ttl-days` are deleted from PostgreSQL. Log archival
-provides an alternative: aged rows are moved to compressed JSONL files on the local filesystem
+provides an alternative: while archival is active, `log-ttl-days` is not applied (so a short TTL cannot delete
+rows before they are archived) and aged rows are moved to compressed JSONL files on the local filesystem
 before being removed from the database.
 
 Configure archival in `sma-ng.yml`:
 
 ```yaml
 daemon:
-  # Directory for archived cluster log files (gzipped JSONL, one per node per day).
+  # Directory for archived cluster log files (gzipped JSONL, per node and day).
   # Set to null to disable log archival.
   log-archive-dir: /mnt/logs/sma-archive
 
@@ -1407,7 +1483,7 @@ daemon:
   log-archive-after-days: 7
 
   # Delete archived log files older than this many days from log-archive-dir.
-  # Set to 0 to disable archive file pruning.
+  # 0 (the default) keeps archive files forever; set a positive number to opt in.
   log-delete-after-days: 90
 ```
 
@@ -1416,27 +1492,29 @@ daemon:
 ```text
 log_archive_dir/
   <node_id>/
-    2025-01-14.jsonl.gz   # one file per node per day
-    2025-01-15.jsonl.gz
+    2025-01-14.20250121T090012Z-3f9c1a2b.jsonl.gz   # <log day>.<run time>-<random>
+    2025-01-14.20250121T100015Z-81d0e7c4.jsonl.gz   # a later run, same log day
+    2025-01-15.20250122T090010Z-5a2e44f0.jsonl.gz
   <other-node-id>/
-    2025-01-14.jsonl.gz
+    2025-01-14.20250121T090013Z-c07b9e11.jsonl.gz
 ```
 
-Each `.jsonl.gz` file contains newline-delimited JSON records with fields `node_id`, `level`,
-`logger`, `message`, and `timestamp`.
+The cutoff rolls forward every hour, so one log day reaches the archive over several runs. Each run writes new
+files and never replaces an earlier one; read every file whose name starts with the day to get all its records.
+Each `.jsonl.gz` file contains newline-delimited JSON records with fields `id`, `node_id`, `level`, `logger`,
+`message`, and `timestamp`.
 
 **Archival guarantees:**
 
-- Files are written atomically (`.tmp` + `os.replace`). A partial write never replaces an
-  existing archive.
-- DB rows are only deleted after all files for the same archival batch have been successfully
-  written. If any write fails, the DB rows are kept and the next run retries.
-- Pruning old archive files (`log-delete-after-days`) runs independently and only after
-  archival succeeds for the current batch.
+- Files are written atomically (a uniquely named temporary file, then `os.replace`). A partial write never
+  leaves a truncated archive.
+- A DB row is deleted only after the file holding it has been written, and only that exact row (by id). If a
+  file fails to write, its rows stay in the DB and the next run retries them.
+- Rows that pass the cutoff while a run is writing are left for the next run, never deleted unarchived.
+- Pruning old archive files (`log-delete-after-days`) runs independently of archival.
 
-Archival runs on the first heartbeat after startup and then at most once an hour on every node. Because
-the DB deletion is idempotent
-(`DELETE WHERE timestamp < cutoff`), concurrent archival across nodes produces no data loss.
+Archival runs on the first heartbeat after startup and then at most once an hour on every node. Each run locks the
+rows it archives (`FOR UPDATE SKIP LOCKED`), so nodes archiving at the same time never write the same row twice.
 
 ### Cluster Configuration Reference
 
@@ -1447,29 +1525,29 @@ Add these fields to the `daemon:` section of `sma-ng.yml`:
 | `daemon.node-id` | *(auto-generated UUID)* | Unique node identity. Generated on first start and persisted. Set this field explicitly for a human-readable stable identity. |
 | `daemon.heartbeat-interval` | `30` | Seconds between heartbeat updates. CLI `--heartbeat-interval` overrides. |
 | `daemon.stale-seconds` | `120` | Seconds without a heartbeat before a node is declared stale and its jobs requeued. CLI `--stale-seconds` overrides. |
-| `daemon.log-ttl-days` | `30` | Days to retain cluster log entries in PostgreSQL. Set to `0` to disable TTL cleanup. |
-| `daemon.node-expiry-days` | `7` | Days after which offline nodes are hard-deleted. Set to `0` to disable automatic expiry. |
+| `daemon.log-ttl-days` | `0` | Delete cluster log entries in PostgreSQL older than this many days. `0` keeps them forever. |
+| `daemon.node-expiry-days` | `0` | Days after which offline nodes are hard-deleted. `0` keeps node records forever. |
 | `daemon.log-archive-dir` | `""` (disabled) | Filesystem path for gzipped JSONL log archives. Leave it empty to disable archival. |
 | `daemon.log-archive-after-days` | `7` | Move DB log rows older than this many days to `log-archive-dir`. Set to `0` to disable archival. |
-| `daemon.log-delete-after-days` | `30` | Delete archive files older than this many days from `log-archive-dir`. Set to `0` to keep archives indefinitely. |
+| `daemon.log-delete-after-days` | `0` | Delete archive files older than this many days from `log-archive-dir`. `0` keeps archives forever. |
 
 ```yaml
 daemon:
   # node-id is auto-generated as a UUID on first start and persisted here.
   # Override only if you need a human-readable cluster identity.
   node-id: null
-  # Number of days to retain cluster log entries in PostgreSQL. 0 disables cleanup.
-  log-ttl-days: 30
+  # Days to retain cluster log entries in PostgreSQL. 0 (default) keeps them forever.
+  log-ttl-days: 0
   # Days after which offline nodes are hard-deleted from the registry.
-  # Set to 0 to disable automatic node expiry.
-  node-expiry-days: 7
-  # Directory for archived cluster log files (gzipped JSONL, one per node per day).
+  # 0 (default) keeps node records forever.
+  node-expiry-days: 0
+  # Directory for archived cluster log files (gzipped JSONL, per node and day).
   # Leave empty to disable log archival.
   log-archive-dir: ''
   # Move cluster logs older than this many days from DB to log-archive-dir.
   # Set to 0 to disable archival (logs are deleted per log-ttl-days instead).
   log-archive-after-days: 7
   # Delete archived log files older than this many days from log-archive-dir.
-  # Set to 0 to disable archive file pruning.
-  log-delete-after-days: 30
+  # 0 (default) keeps archive files forever.
+  log-delete-after-days: 0
 ```

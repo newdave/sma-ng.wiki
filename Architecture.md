@@ -107,7 +107,9 @@ Key behaviors:
 - **Verification.** After FFmpeg exits, the output is probed again. A truncated or stream-less file is renamed to
   `<name>.failed` and the job fails instead of shipping a damaged file.
 - **No overwrites.** An existing output is never overwritten; the new file is numbered instead (for example
-  `name.2.mp4`).
+  `name.2.mp4`) — unless `delete-original` is on and the existing file is provably an earlier SMA-NG output of
+  the same episode or movie, in which case it is recycled and replaced so a re-grab leaves one file. See
+  [Configuration](Configuration#output-naming-and-overwrite-safety).
 - **Bounded stderr.** `converter/ffmpeg.py` keeps only a bounded head and tail of FFmpeg's stderr in memory, so a
   noisy or looping encode cannot exhaust memory. The full text is written to a sidecar file when a conversion fails.
 
@@ -128,13 +130,23 @@ Key behaviors:
 
 ### Child-to-daemon events
 
-The child process reports back through its log output, which the worker parses:
+The child process reports job facts through one structured channel, `resources/child_events.py`. With `--job-id` it
+writes event frames to its stdout: `SMA_EVENT` and a space, then a compact JSON object whose `type` names the event.
+The worker recognises a frame by its prefix and decodes the JSON. It does not search log lines for facts, and frames
+never reach the per-config log or `jobs.output`. The event types are:
 
-- `ffmpeg.attempts` is a single-line JSON event that `MediaProcessor` emits once per conversion. It records each
-  ladder tier, its failure class and its duration, and feeds the daemon's counters and failure classification.
-- `output.verify` is a similar JSON line that reports output verification failures.
-- `SMA_FINAL_OUTPUT: <path>` is a plain marker line that `manual.py` prints when it finishes. The worker still scrapes
-  it with a regular expression to learn the final output path.
+- `ffmpeg.attempts`: `MediaProcessor` sends it once per ladder run. It records each tier, its failure class and its
+  duration, and feeds the daemon's counters, the failure classification and the encoder columns.
+- `output.verify`: reports an output verification failure and its short reason.
+- `sma.job.summary`: `manual.py` sends source and output media facts and the source duration (telemetry columns and
+  the progress percent).
+- `ffmpeg.progress`: one frame per FFmpeg stats line, with time, fps, speed and bitrate already parsed in the child.
+- `sma.final_output`: the final output path after every rename, sent when `manual.py` finishes.
+
+Frames bypass the log formatter, so they are never truncated or redacted and must not carry secrets. The matching
+human log lines (`ffmpeg.attempts` JSON, `SMA_FINAL_OUTPUT: <path>`) are still logged for operators. The
+`SMA_LEVEL=<LEVEL>` token on log lines only carries each record's level, not job facts. The full table is in
+[Child events](Daemon-Mode#child-events).
 
 ### Persistence and totals
 
@@ -206,9 +218,10 @@ See [Library Audit](Library-Audit).
 
 ### resources/media_repair.py
 
-`RepairProcessor` backs `repair.py`. `diagnose()` builds a plan listing the data, unknown and artwork streams to drop
-and any corrective aspect ratio. `build_opts()` produces the `-c copy` options, and `verify()` re-probes the copy
-before it atomically replaces the original.
+`RepairProcessor` backs `repair.py`. `diagnose()` builds a plan listing the data, unknown and artwork streams to drop,
+any corrective aspect ratio, and whether an HEVC source's empty hvcC needs `hevc_mp4toannexb` to rebuild it.
+`build_opts()` produces the `-c copy` options, and `verify()` re-probes the copy before it atomically replaces the
+original.
 
 ### Configuration
 

@@ -27,6 +27,7 @@ extra arguments to a task after `--`, for example `mise run test -- tests/test_d
 | `mise run setup:deps:dev` | Install dev dependencies (lint, test) |
 | `mise run setup:deps:all` | Install dev dependencies plus the optional postgres and openvino extras from `pyproject.toml` |
 | `mise run deps:outdated` | List outdated Python packages in the project venv (dependencies are declared in `pyproject.toml`) |
+| `mise run deps:lock` | Regenerate the hashed Docker image lock files `setup/requirements.lock` and `setup/requirements-build.lock` with `uv` |
 | `mise run setup:clean` | Remove build artifacts and caches |
 
 ### Development and testing
@@ -85,7 +86,7 @@ extra arguments to a task after `--`, for example `mise run test -- tests/test_d
 | `mise run deploy:setup` | Prepare remote Docker hosts: SSH key, `~/.ssh/config` and `ssh-copy-id`, Docker install, and the install directory seeded with `config/`, `logs/` and `data/` |
 | `mise run deploy:config` | Build `sma-ng.yml` locally per host (schema-driven plus `setup/local.yml` overrides) and push it to each host's config directory |
 | `mise run deploy:docker` | Push `docker/docker-compose.yml` to each host, pull the latest image, then `docker compose down` and `up -d --force-recreate` |
-| `mise run deploy:remote` | Build `sma-ng.yml` locally and redeploy Docker on every selected host: `deploy:config` then `deploy:docker` |
+| `mise run deploy:remote` | Build `sma-ng.yml` locally and redeploy Docker on every selected host: `deploy:config` then `deploy:docker`, then close Plane tasks named in the deployed commits |
 | `mise run cluster -- <verb>` | Cluster operations: `start`, `stop`, `restart`, `status`, `reload`, `drain`, `pause`, `resume` or `upgrade` (`HOST` or `HOSTS` to scope) |
 
 ### Docs, wiki and release
@@ -182,6 +183,20 @@ The `docker_profile` key (under `deploy:` or per host in `setup/local.yml`) sele
 Compose never bundles PostgreSQL. The `-pg` profiles run the same container as the others and expect you to point
 `daemon.db-url` at an external server. A cluster needs one shared PostgreSQL server; SQLite suits a single node. The
 service name is `sma-<profile>` (for example `sma-intel-pg`), and the container is always named `sma-ng`.
+
+#### AppArmor on nested LXC hosts
+
+The compose profiles keep Docker's default AppArmor profile. Hosts where `dockerd` runs nested inside an LXC container
+need `apparmor=unconfined`: the host's `docker-default` profile denies AF_UNIX socket creation there, which stops
+PostgreSQL (`cannot create /var/run/postgresql/.s.PGSQL.5432`) and Python AF_UNIX users in the daemon. Older releases
+set it on every profile; it is now opt-in because it removes AppArmor confinement from the container.
+
+On such a host, copy `docker/docker-compose.override.yml.example` to `docker-compose.override.yml` next to
+`docker-compose.yml` (in `docker_compose_dir`, by default `<deploy_dir>/docker`) and uncomment the
+`security_opt: [apparmor=unconfined]` entry for your profile's service. Compose merges the override automatically.
+`deploy:docker` syncs only `docker-compose.yml`, so it never overwrites the override. Re-run `deploy:docker` with
+`FORCE_RECREATE=1` (or `docker compose --profile <profile> up -d --force-recreate`) after adding it, because a
+restart does not apply new security options.
 
 ### Configuration
 
@@ -335,6 +350,31 @@ HOST=sma-master mise run deploy:remote
 HOSTS="sma-master sma-worker-1" mise run deploy:remote
 ```
 
+### Closing Plane tasks after a deploy
+
+When every host deployed and answered `/status` afterwards, `deploy:remote` closes the Plane work items named by
+`Plane: SMANG-N` trailers in the commits that deploy shipped (`scripts/plane_close_deployed.py`). Trailers decide
+which tasks close, so a trailer on a commit is the claim that the task is finished once that commit is live.
+`deploy:docker` only warns when a host misses its health timeout; the closing step runs its own check and closes
+nothing if any host does not answer.
+
+- Range: each host's running commit is read from `/status` before the deploy; the range is the oldest of those to
+  the commit every host reports afterwards. If no previous commit is usable (host unreachable, commit not in the
+  local checkout), it falls back to the release-please range: the latest `sma-ng-v*` tag before the deployed
+  commit up to it. If the deployed commit is unknown locally (`git fetch` first), differs between hosts or is
+  unchanged, nothing closes.
+- Per task: already Done or Cancelled tasks and tasks labelled `awaiting-decision` or `needs-infrastructure` are
+  skipped and reported. Others get a comment `Deployed in <version> (<sha>) to <hosts>; health check passed.
+  Closed by deploy:remote.`, then `task finish --done`, then a re-read to verify.
+- Failures never fail the deploy: Plane errors print one `deploy:plane WARNING:` line and are retried up to three
+  times, re-reading the task before each retry. A disabled Plane switch (`.plane/plane.sh status`) skips silently.
+- `SKIP_PLANE_CLOSE=1` opts out; `PLANE_CLOSE_DRY_RUN=1` reads Plane and reports what would close without writing.
+
+```sh
+PLANE_CLOSE_DRY_RUN=1 mise run deploy:remote
+SKIP_PLANE_CLOSE=1 mise run deploy:remote
+```
+
 #### What `deploy:docker` does
 
 1. Creates the install directories and installs Docker when they are missing.
@@ -448,6 +488,10 @@ using `deploy:setup` and `deploy:remote`, which manage the same `/opt/sma` layou
 | `docker.yml` | Called by CI and the release workflow; manual dispatch | Builds and smoke-tests the image; Trivy scan and push only for `main` and releases |
 | `release.yml` | Push to `main`; manual dispatch with a `tag` | release-please PR and version bump; on release, the wheel, sdist and release image |
 | `codeql.yml` | Pull request (Python changes) and weekly | CodeQL static analysis, with results in the Security tab |
+| `plane-check.yml` | Manual dispatch | Calls the Plane MCP server and reads the configured project; no writes |
+| `plane-comment.yml` | Manual dispatch on `main` | Appends a workflow-run link to one Plane work item |
+| `plane-complete.yml` | Reusable (`workflow_call`) | Appends evidence, then sets a completed state on one work item |
+| `plane-close-merged.yml` | Push to `main`; manual dispatch | Closes the Plane tasks named by SMANG-N in a commit subject or `Plane:` trailer in the pushed commits |
 
 Every job installs Python through the shared `.github/actions/setup-python` action, which reads `.python-version`, so
 workflows never name a Python version. The pre-commit hooks pin Node (`default_language_version.node` in
@@ -460,6 +504,59 @@ instead, so every `main` commit gets a result and a release is never interrupted
 Test and lint caches cover pip downloads, the whole dev `venv`, the pre-commit hook environments (keyed on the exact
 Python build) and the FFmpeg `.deb` files per runner image.
 
+### Plane workflows
+
+`plane-check.yml`, `plane-comment.yml` and `plane-complete.yml` are the
+[plane-toolchain](https://github.com/newdave/plane-toolchain) v0.11.0 GitHub examples, installed unchanged. They do
+not run on push or pull request. `plane-check` and `plane-comment` start only from the Actions tab.
+`plane-complete` runs only when another workflow calls it after a verified deployment; nothing calls it yet.
+
+`plane-close-merged.yml` is this repository's own workflow and is one way a task closes (others: a person or agent
+finishing it after checking acceptance, and `deploy:remote` after a passing health check). It runs on every push to
+`main`, or from the Actions tab with an optional `commit` (a hex sha reachable from `main`) to re-run one commit.
+`scripts/plane_close_merged.py` reads the commits in `github.event.before..github.sha` (just the head commit when
+`before` is empty, all zeros or not an ancestor, as after a force-push) and takes `SMANG-<n>` ids only from the commit subject (in parentheses or as a bare token, several
+allowed) and from lines that start with `Plane:`, including indented ones inside a squash-merge body. `Refs:` lines
+and other body text never select a task, and release-please commits (author `github-actions[bot]` or subject `chore(main): release`) are skipped.
+Name a task in the subject or a `Plane:` trailer only on a commit that completes its acceptance; for partial work name
+it only via `Refs: SMANG-N`, never in the subject.
+
+For each task the helper reads it through the pinned plane-toolchain CLI and then:
+
+- leaves it open (a `::notice::`) when it is Done, Cancelled, or labelled `awaiting-decision` or `needs-infrastructure`;
+- otherwise adds the comment `Merged to main in <sha> (PR link). Closed on merge by GitHub Actions.` unless one with
+  that sha already exists, runs `task finish --done`, and reads the state back.
+
+Reruns are safe: finished tasks are skipped and the comment is never repeated. A Plane error is retried up to three
+times, re-reading the task each time. A task that still fails, or an unknown id, gives a `::warning::` and turns the
+job red at the end; the other tasks are still processed and no other workflow is affected.
+
+Each run fetches the exact plane-toolchain commit in `PLANE_TOOLCHAIN_REF` into `.plane-toolchain` and installs its
+locked dependencies; no repository code runs. A secret-free `preconditions` job fails the run, visibly red, unless
+`PLANE_ENABLED` is `true`, the event is `workflow_dispatch`, `push` or `schedule`, and the ref is the default branch.
+The `release` event and every pull-request event are refused.
+
+Set these Actions repository variables and the secret:
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `PLANE_ENABLED` | variable | `true` allows the jobs |
+| `PLANE_TOOLCHAIN_REF` | variable | Full 40-character plane-toolchain commit SHA (v0.11.0 is `4322884ae8ab186d98b1836a03a7678e62c9bdbe`) |
+| `PLANE_MCP_URL` | variable | `https://mcp.plane.so/http/api-key/mcp` on Plane Cloud |
+| `PLANE_WORKSPACE` | variable | Workspace slug |
+| `PLANE_PROJECT` | variable | Project UUID |
+| `PLANE_DONE_STATE_ID` | variable | UUID of the project's completed state; `plane-complete` only (`plane-close-merged` finds the state named Done) |
+| `PLANE_API_KEY` | secret | The Plane Bot user's API key |
+
+`python3 scripts/plane_github_setup.py` sets the variables (reading `config/local.env`, with the pin and MCP URL
+defaulted) and the secret (from `PLANE_BOT_API_KEY` or `config/plane.enc.env`, sent on stdin only); add `--dry-run` to
+preview. The key never appears in arguments or output.
+
+Renovate keeps the action SHAs in these files current but cannot track `PLANE_TOOLCHAIN_REF`. To upgrade, copy the
+`Pin:` SHA from the plane-toolchain release notes (never the tag), set the variable to it, and re-run
+`plane_github_setup.py` or `gh variable set PLANE_TOOLCHAIN_REF`. After configuring, run **Check Plane MCP**, then
+**Record Plane evidence** with a work item UUID.
+
 ### When an image is built
 
 CI builds an image only when `scripts/ci-image-changed.sh` finds an image-affecting file in the change: Python source,
@@ -467,6 +564,31 @@ the package directories, `setup/`, `docker/`, `scripts/`, `sma-webhook.sh`, `pyp
 `docker.yml`. Tests, docs, agent tooling and other workflows never build an image. The operator docs served at `/docs`
 therefore reach a host with the next image build. A `pyproject.toml` change that edits only its `version =` line is a
 release-please bump: the release workflow builds that version's image, so the bump alone builds no `main` image.
+
+#### Dependency locks
+
+The image installs its Python dependencies from hashed lock files, so two builds of the same commit get the same
+packages: `setup/requirements.lock` (runtime dependencies, resolved from `setup/requirements.txt`) and
+`setup/requirements-build.lock` (pip, setuptools and wheel, from `setup/requirements-build.in`). The Dockerfile installs
+both with `pip install --require-hashes`, so a package missing from the lock, or with a different hash, fails the
+build. After changing `pyproject.toml` or `setup/requirements.txt`, run `mise run deps:lock` (needs
+[`uv`](https://docs.astral.sh/uv/)) and commit the lock files. The lock is resolved for the Python version in
+`mise.toml` and for every platform, so one file serves the amd64 and arm64 builds. `tests/test_requirements_sync.py`
+fails when a requirement is missing from the lock or the locked version violates its range.
+
+Renovate dependency PRs refresh the lock on their own. The hosted Renovate app blocks `postUpgradeTasks`, so the
+`Renovate lock refresh` workflow (`.github/workflows/renovate-lock.yml`) runs `mise run deps:lock`'s script on
+`renovate/*` PRs and pushes one `chore(deps): refresh hashed lock files` commit when the locks changed. It skips PRs
+from forks and other authors, commits nothing when the locks are current (so it cannot loop), and its commit author is
+listed in `gitIgnoredAuthors` in `renovate.json` so Renovate does not treat the branch as hand-edited and keeps
+rebasing it. A push with the default `GITHUB_TOKEN` does not start CI, so the workflow pushes with the
+`LOCK_REFRESH_TOKEN` repository secret (or `RELEASE_PLEASE_TOKEN`), a PAT or app token with `contents: write`. The job
+fails when the locks are stale and neither secret is set. Checkout keeps no credentials: the token is exposed only to
+the final push step, never to the lock script.
+
+`.dockerignore` is an allow-list (`*`, then `!` entries for the application, `setup/`, `scripts/`, `docs/` and
+packaging files), so a local `mise run build:docker` from a dev checkout never bakes worktrees, agent directories or
+staged deploy config into `/app`. A new top-level file or directory the image needs must be added to that list.
 
 - **Pull request:** CI compares the merge commit with the base branch, then builds and smoke-tests the image alongside
   the other checks. Pull requests from this repository push the smoke-tested linux/amd64 image as `tree-<hash>` only;

@@ -48,13 +48,14 @@ repository root to activate the pinned tools.
 | `mise run deploy:check` |  | Verify setup/local.yml exists and DEPLOY_HOSTS is set |
 | `mise run deploy:config` |  | Build sma-ng.yml locally per-host (schema-driven + setup/local.yml overrides) and push to each host's config dir |
 | `mise run deploy:docker` |  | Push docker/docker-compose.yml to each host, pull the latest image, then `docker compose down` + `up -d --force-recreate` |
-| `mise run deploy:remote` |  | Build sma-ng.yml locally and redeploy Docker on every selected host: deploy:config then deploy:docker |
+| `mise run deploy:remote` |  | Build sma-ng.yml locally and redeploy Docker on every selected host: deploy:config then deploy:docker, then close Plane tasks named in the deployed commits |
 | `mise run deploy:setup` |  | Prepare remote Docker hosts: SSH key + ~/.ssh/config + ssh-copy-id, install Docker, create the install dir and seed config/logs/data |
 
 ## deps
 
 | Task | Aliases | Description |
 | --- | --- | --- |
+| `mise run deps:lock` |  | Regenerate the hashed Docker image lock files (setup/requirements.lock, setup/requirements-build.lock) with uv |
 | `mise run deps:outdated` |  | List outdated Python packages in the project venv (dependencies are declared in pyproject.toml) |
 
 ## dev

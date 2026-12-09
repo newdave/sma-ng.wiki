@@ -19,8 +19,15 @@ info:
     `Authorization: Bearer <key>`. Clients whose TCP peer address lies inside
     `daemon.trusted-networks` are exempt from the key.
 
+    A request allowed without a key (no authentication configured, or a trusted network) gets `403` when a
+    browser sent a `POST`, `PUT`, `PATCH` or `DELETE` on behalf of another site (`Sec-Fetch-Site: cross-site`, or
+    an `Origin` that does not match `Host`), and, when `daemon.allowed-hosts` is set, when its `Host` header names
+    an unlisted host (IP addresses and `localhost` always pass). Requests with a valid key skip both checks.
+
     Request bodies larger than 1 MiB are rejected with `413`. A non-integer or negative `limit`, `offset`, `days`
-    or `lines` value returns `400`. Any unknown path returns `404`.
+    or `lines` value returns `400`, as does a body that is not valid UTF-8 or not a JSON object where one is
+    expected. Any unknown path returns `404`. A connection idle for 30 seconds is closed without a response, and
+    a connection beyond the daemon's limit of 64 at once gets `503` with `Retry-After: 1`.
   version: "1.0.0"
 
 servers:
@@ -62,7 +69,9 @@ components:
             - type: string
         profile:
           type: string
-          description: Profile for convert and preview; defaults to path routing
+          description: >
+            Profile for convert and preview; defaults to path routing. Must name a profile
+            defined under profiles in sma-ng.yml; any other value is rejected with 400.
         priority:
           type: integer
           description: Queue priority (default 0; preview 100)
@@ -85,6 +94,12 @@ components:
             any other path is rejected with 400.
         max_retries:
           type: integer
+          minimum: 0
+          maximum: 10
+          default: 0
+          description: >
+            Automatic retries after a failure. Values below 0 are treated as 0 and values
+            above 10 as 10.
     Job:
       type: object
       properties:
@@ -624,7 +639,7 @@ paths:
             type: string
         - name: search
           in: query
-          description: Match part of the job path. A search ignores offset and returns at least 200 rows.
+          description: Match part of the job path, case-insensitively; `%` and `_` match literally. A search ignores offset and returns at least 200 rows.
           schema:
             type: string
         - name: profile
@@ -1758,7 +1773,6 @@ paths:
         Distributed-mode node management endpoint used by the admin page.
         `approve` and `reject` set the approval state. `drain`, `pause`, `resume`, `restart` and `shutdown`
         queue a command that the node runs on its next heartbeat. `delete` removes the node from the registry.
-        `push-config` stores this daemon's config (secrets stripped) as the shared cluster base config.
       operationId: adminNodeAction
       tags: [management]
       parameters:
@@ -1772,7 +1786,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [approve, reject, drain, pause, resume, restart, shutdown, delete, push-config]
+            enum: [approve, reject, drain, pause, resume, restart, shutdown, delete]
         - name: X-Actor
           in: header
           required: false
@@ -1791,7 +1805,7 @@ paths:
                   description: Optional approval or rejection note
       responses:
         "200":
-          description: Approval, rejection, delete or push-config completed
+          description: Approval, rejection or delete completed
           content:
             application/json:
               schema:
@@ -1818,73 +1832,6 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: Node not found or unknown action
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "503":
-          description: push-config on a daemon that has no config file loaded
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-
-  /admin/config:
-    get:
-      summary: Read the shared cluster base config
-      description: Returns the base config stored in the database, or an empty object when none is stored.
-      operationId: getClusterConfig
-      tags: [management]
-      responses:
-        "200":
-          description: Stored base config
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  config:
-                    type: object
-                    additionalProperties: true
-        "503":
-          description: Not in distributed (PostgreSQL) mode
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-    post:
-      summary: Store the shared cluster base config
-      description: >
-        Secrets (api-key, db-url, username, password, node-id and service credentials) are stripped before the
-        config is stored. The body may be `{"config": {...}}` or the config object itself.
-      operationId: setClusterConfig
-      tags: [management]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: true
-      responses:
-        "200":
-          description: Config saved
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  status:
-                    type: string
-                    example: saved
-        "400":
-          description: Invalid JSON, or the config is not an object
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "503":
-          description: Not in distributed (PostgreSQL) mode
           content:
             application/json:
               schema:
@@ -1926,7 +1873,9 @@ paths:
   /admin/delete-all-jobs:
     post:
       summary: Delete every job
-      description: Permanent. Finished jobs still count toward the lifetime totals. Running jobs are not counted.
+      description: >
+        Permanent. Running jobs are cancelled first (their conversions are stopped), then every
+        job is deleted. Finished jobs still count toward the lifetime totals. Running jobs are not counted.
       operationId: deleteAllJobs
       tags: [management]
       responses:
@@ -2065,6 +2014,12 @@ paths:
                     type: integer
                   already_scanned:
                     type: integer
+        "400":
+          description: Body is not a JSON object, or paths is not a list of strings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /scan/record:
     post:
@@ -2093,6 +2048,12 @@ paths:
                 properties:
                   recorded:
                     type: integer
+        "400":
+          description: Body is not a JSON object, or paths is not a list of strings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /browse:
     get:
@@ -2106,6 +2067,21 @@ paths:
           schema:
             type: string
           description: Absolute path to browse (must be under a configured media root; symlinks are resolved; ancestors of a root list only entries leading to it)
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20000
+            default: 5000
+          description: Most entries (directories first, then files) in one response; larger values are clamped to 20000
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          description: Entries to skip, counted across directories then files
       responses:
         "200":
           description: Directory listing
@@ -2122,6 +2098,16 @@ paths:
                     type: array
                     items:
                       type: string
+                  total:
+                    type: integer
+                    description: Entries in the directory (absent when no path was given)
+                  offset:
+                    type: integer
+                  limit:
+                    type: integer
+                  has_more:
+                    type: boolean
+                    description: True when another page follows at offset + returned entries
         "403":
           description: Path is outside configured roots or permission denied
           content:
@@ -2215,7 +2201,7 @@ paths:
   /logs/{name}/tail:
     get:
       summary: Poll for new log entries after a byte offset
-      description: Returns entries written after the given byte offset. Use `file_size` from each response as the next `offset`. Resets automatically on log rotation.
+      description: Returns entries written after the given byte offset. Use `next_offset` from each response as the next `offset`. A poll reads at most 2 MiB (cut at the last complete line), so `next_offset` can be below `file_size` while a backlog drains. Resets automatically on log rotation.
       operationId: tailLog
       tags: [logs]
       parameters:
@@ -2229,7 +2215,7 @@ paths:
           required: true
           schema:
             type: integer
-          description: Byte offset from a previous response's file_size
+          description: Byte offset from a previous response's next_offset
         - name: level
           in: query
           schema:
@@ -2253,6 +2239,9 @@ paths:
                       $ref: "#/components/schemas/LogEntry"
                   file_size:
                     type: integer
+                  next_offset:
+                    type: integer
+                    description: Byte offset to resume from; below file_size while the 2 MiB per-poll cap is draining a backlog
         "400":
           description: The offset parameter is missing or invalid
           content:

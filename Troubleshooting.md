@@ -50,6 +50,19 @@ curl -H "X-API-Key: SECRET" "http://localhost:8585/logs/sma-ng?level=ERROR"
 
 ## Common Issues
 
+### Daemon refuses to start: "Config validation failed" for a URL or trusted network
+
+Config validation is strict for two settings that used to be accepted and then misbehaved. The error names the key
+path (pydantic prints it on the line before the message) and the corrected form.
+
+| Error text | Cause | Fix |
+| ---------- | ----- | --- |
+| `services.sonarr.main.url` ... `service url 'sonarr:8989' must look like http(s)://host[:port][/path]; use http://sonarr:8989` | The `url` has no `http://` or `https://` scheme, so every API call went to `http://:80`. The same check covers radarr, plex, emby, jellyfin and autoscan. | Add the scheme: `url: http://sonarr:8989`. |
+| `service url ... has port 0` or `... must not carry credentials, a query string or a fragment` | The URL is rebuilt from host, port and path only, so userinfo, `?query` and `#fragment` would be dropped. | Use the real port, move the key to `apikey` / `token`, and keep only `scheme://host[:port][/path]`. |
+| `daemon.trusted-networks` ... `trusted-networks entry '0.0.0.0/0' (/0) would trust every client and disable API-key auth` | A `/0` entry (`0.0.0.0/0`, `::/0`) trusts every client. | List the real networks, for example `trusted-networks: [192.168.1.0/24]`, or remove the key to require the API key for everyone. |
+
+See [Breaking changes](Configuration#breaking-changes--upgrade-notes).
+
 ### "File ... is not valid" (a file is skipped as an invalid source)
 
 The log shows `File /path/to/file is not valid` at INFO level, and the reason at DEBUG level: `Invalid source, no
@@ -60,6 +73,8 @@ video stream detected`, `no audio stream detected`, `no data returned` or `below
 - Check that `base.converter.ffprobe` (or `daemon.ffmpeg-dir`) points to a working `ffprobe`.
 - Run `ffprobe /path/to/file` manually to diagnose.
 - For `[minimum-size]`, lower `base.converter.minimum-size` (in MB) or the `-ms` flag.
+- `ffprobe timed out after 600s`: ffprobe is killed after 10 minutes without output (a stalled NFS or SMB mount
+  is the usual cause), and the file is skipped. Check the mount, then resubmit the file.
 
 ### `hevc_qsv` fails mid-encode with `Invalid FrameType:0` / exit 183
 
@@ -263,6 +278,7 @@ What it fixes:
 | Unknown | Streams FFprobe cannot classify or identify a codec for (`unknown`/`none`) | Dropped |
 | Artwork | Attached pictures, cover art demoted to a real `mp4v` video track, image attachments in MKV | Dropped; font attachments are kept |
 | Aspect ratio | Stretched hybrid dims (see above) with square pixels | Corrective display ratio (container and bitstream) |
+| Empty hvcC | An HEVC `.mp4`/`.m4v`/`.mov` source whose hvcC holds no parameter sets (in-band only) | `hevc_mp4toannexb` rebuilds the hvcC so the repaired copy probes |
 
 The MP4 chapter text track (`bin_data` tagged `text`, written whenever a file has chapters) is not damage and is
 kept. The
@@ -339,6 +355,16 @@ usually the FFmpeg build lacks the decoder, or the source is damaged and needs r
 - The job succeeds but runs slower. Fix the hardware issue (see below) to get GPU speed back, or set
   `fallback-policy: hw_only` while you diagnose it.
 
+### Output is missing subtitles: `[subtitle-drop-retry]`
+
+- An embedded subtitle stream that ffmpeg cannot decode or encode (corrupt text track, bad character set) fails
+  the encode. SMA-NG then retries once with the original options and no embedded subtitles, and logs
+  `Conversion failed on a subtitle stream; retrying once without embedded subtitles [subtitle-drop-retry]`.
+- The job succeeds, but the output has none of the embedded subtitles. The `ffmpeg.attempts` log line carries
+  `"subtitle_drop": true`, and the original failure is in the job's ffmpeg stderr sidecar.
+- Only errors that name a subtitle stream trigger the retry; signal exits and output filesystem errors do not.
+  Jobs with external subtitle files are not retried this way.
+
 ### NVENC fails with `Driver does not support the required nvenc API version`
 
 The host NVIDIA driver is older than the NVENC API that the image's FFmpeg was built against. The Docker image uses
@@ -363,11 +389,12 @@ SMA-NG never overwrites an existing file. When the output name is taken, the new
   `movie.2.mkv`, so the tracked path changes; remove the stale file and re-run to keep the plain name.
 - With `delete-original: true`, an earlier SMA-NG output of the same episode or movie (encoder tag `SMA-NG:`
   and matching TMDB/TVDB/IMDB id, plus season and episode for TV) at that name is recycled and replaced instead
-  of numbered, even when the source file name differs. When it is numbered anyway, the INFO line
-  `[output-collision-reason]` gives the cause: `no SMA marker`, `identity not comparable` or `different episode`.
+  of numbered, even when the source file name differs. This covers both the plain conversion path and the
+  `output-directory`-restore path. When it is numbered anyway, the INFO line `[output-collision-reason]` gives
+  the cause: `no SMA marker`, `identity not comparable` or `different episode`.
 - Replacement requires tagging on (`tagfile`) and metadata found; otherwise outputs are numbered. Numbering from
-  `move-to` and `getOutputFile` is not covered. Existing `name.2.mp4` duplicates from before this behavior are
-  not cleaned up automatically; remove them by hand.
+  `move-to` and the bypass-copy-into-`output-directory` path above is not covered. Existing `name.2.mp4`
+  duplicates from before this behavior are not cleaned up automatically; remove them by hand.
 
 ### Webhook or API submit rejected with 403 "Path is outside configured media roots"
 
@@ -380,6 +407,19 @@ nothing is queued. A path that does not exist fails with `400` (`Path does not e
   sends container paths (for example `/tv`) that differ from the daemon's paths.
 - Check for a symlink that leads outside the root: the check uses the target of the link.
 - A daemon with no routing, scan paths or rewrites at all accepts any path.
+
+### Sonarr webhook rejected with 400 "this looks like a Sonarr match error"
+
+A Sonarr `Download` webhook's `episodes` array is supposed to list only the episode(s) in the file
+that was just imported. If Sonarr's own release-name matching mismatches a single normal episode
+file against a whole season (or another implausibly large block), SMA-NG does not rename or tag that
+one file as if it genuinely spanned every episode: a webhook listing more than 4 episodes for one
+file is rejected with `400`, nothing is queued, and the file is left untouched.
+
+- Fix the match in Sonarr first (Series → season → episode history, or a manual import), then let
+  Sonarr re-fire the webhook, or re-run `triggers/cli/scan.sh` once the file is correctly matched.
+- A genuine multi-episode file (a double-length episode, an anime OVA bundle) stays under the cap and
+  is unaffected.
 
 ### Original kept: "Failed to copy original to recycle bin ... keeping original"
 
@@ -506,6 +546,15 @@ The conversion ended, but the database refused the write that records the result
 loop pass (`Job N pending completion still failing`). Until the write lands the row stays `running`. The job is not
 re-run, and its result is not replaced by the database error: a finished conversion still ends `completed`, and a
 failed one keeps its own failure cause and exit code. Fix the database connection (see the surrounding error).
+
+### "PostgreSQL connection pool exhausted: no connection free after 30s"
+
+Every pooled PostgreSQL connection on this node stayed busy for 30 seconds, so the database call gave up. Each
+daemon's pool holds `2 × workers + 8` connections (see
+[Shared PostgreSQL](Cluster-Operations#shared-postgresql)). Repeated lines usually mean slow or blocked queries
+on the server: check the server for long-running transactions and locks. A single line during a burst of API calls
+is harmless; the caller fails and the next call retries. Also check `PostgreSQL rollback failed, discarding the
+connection` lines, which show connections dropped by the server.
 
 ### Job returned to pending with "Running on this node with no live worker; requeued by orphan sweep"
 

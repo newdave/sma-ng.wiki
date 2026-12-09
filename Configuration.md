@@ -77,7 +77,8 @@ image, whose CMD shim maps `SMA_WORKERS` to `--workers` (see [Daemon Mode](Daemo
 | `workers` | int | `4` | Concurrent conversions per node. Must be `>= 1`; `0` or negative fails validation |
 | `api-key` | string | unset | API authentication key |
 | `username` / `password` | string | empty | Optional HTTP-basic credentials for the dashboard |
-| `trusted-networks` | list | `[]` | Client networks (CIDR or single address, IPv4 or IPv6) that may call every endpoint without the API key or Basic credentials, judged by the TCP peer address. Lets browsers on a home LAN use the web UI without the key dialog. Empty keeps the key required for everyone; `0.0.0.0/0` disables authentication. See [Daemon Mode](Daemon-Mode#authentication) for the Docker and cross-origin caveats |
+| `trusted-networks` | list | `[]` | Client networks (CIDR or single address, IPv4 or IPv6) that may call every endpoint without the API key or Basic credentials, judged by the TCP peer address. Lets browsers on a home LAN use the web UI without the key dialog. Empty keeps the key required for everyone. A `/0` prefix (`0.0.0.0/0`, `::/0`) is rejected at config load because it would trust every client. The effective set is logged at startup. See [Daemon Mode](Daemon-Mode#authentication) for the Docker and cross-origin caveats |
+| `allowed-hosts` | list | `[]` | Host names (no scheme, port, wildcard or IP address) that clients use to reach the daemon, such as `sma.example.lan` and the Docker service name `sma-ng` that Sonarr, Radarr, triggers and `sma` call. When set, a request allowed without a key (no auth configured, or a trusted network) must carry one of these, an IP address or `localhost` in its `Host` header, or it gets `403 Host not allowed`. Blocks DNS-rebinding attacks. Empty checks no `Host`. See [Daemon Mode](Daemon-Mode#authentication) |
 | `db-url` | string | unset | SQLite or PostgreSQL URL for job persistence (cluster mode requires PostgreSQL) |
 | `ffmpeg-dir` | path | unset | Directory holding `ffmpeg`/`ffprobe`, prepended to `PATH` for each conversion |
 | `node-id` | string | auto UUID | Stable cluster identity |
@@ -85,21 +86,21 @@ image, whose CMD shim maps `SMA_WORKERS` to `--workers` (see [Daemon Mode](Daemo
 | `shutdown-grace-seconds` | int | `100` | Longest wait for in-flight jobs on shutdown or restart before they are killed and requeued (`0` = job timeout + 5 minutes, or 24 hours with no job timeout). Under Docker keep it below `STOP_GRACE_PERIOD` (default 2m): the effective drain on `docker stop` is the smaller of the two; `POST /shutdown`, `POST /restart` and SIGHUP wait the full grace |
 | `heartbeat-interval` | int | `30` | Cluster (PostgreSQL) heartbeat cadence in seconds; CLI `--heartbeat-interval` overrides |
 | `stale-seconds` | int | `120` | Seconds without a heartbeat before a node is declared stale and its running jobs requeued; CLI `--stale-seconds` overrides |
-| `progress-log-interval` | int | `30` | Seconds between progress log lines |
+| `progress-log-interval` | int | `30` | Seconds between progress log lines (minimum `1`) |
 | `smoke-test` | bool | `true` | Dry-run option generation against the loaded config at startup; exits `1` on failure |
-| `recycle-bin-max-age-days` | int | `30` | Delete recycle-bin media older than this many days (`0` = disabled) |
-| `recycle-bin-min-free-gb` | int | `50` | Delete oldest recycle-bin media when free space drops below this many GiB (`0` = disabled) |
+| `recycle-bin-max-age-days` | int | `0` | Opt-in: delete recycle-bin media older than this many days. `0` (the default) never deletes by age |
+| `recycle-bin-min-free-gb` | int | `0` | Opt-in: delete oldest recycle-bin media when free space drops below this many GiB. `0` (the default) never deletes for space pressure |
 | `recycle-bin-interval-seconds` | int | `300` | Seconds between recycle-bin cleanup sweeps (minimum `60`) |
 | `job-dedupe-window-seconds` | int | `21600` | Skip a path whose job completed within this many seconds (`0` = disabled); pending and running duplicates are always skipped |
 | `job-retention-days` | int | `0` | Opt-in: delete finished jobs older than this many days, checked hourly. `0` (the default) keeps job history forever. A positive value permanently deletes job rows, but the lifetime job totals reported by `/stats` are kept; jobs inside the dedupe window are never deleted |
-| `log-ttl-days` | int | `30` | Cluster mode: retention of log rows in PostgreSQL (`0` = never clean up) |
-| `node-expiry-days` | int | `7` | Cluster mode: hard-delete offline nodes after this many days (`0` = disabled) |
+| `log-ttl-days` | int | `0` | Opt-in, cluster mode: delete log rows in PostgreSQL older than this many days. `0` (the default) keeps them forever. Ignored while log archiving is active (`log-archive-dir` set and `log-archive-after-days` above `0`); the archiver then removes rows |
+| `node-expiry-days` | int | `0` | Opt-in, cluster mode: hard-delete offline nodes after this many days. `0` (the default) keeps node records forever |
 | `log-archive-dir` | path | empty | Cluster mode: directory for gzipped JSONL log archives (empty = archival disabled) |
 | `log-archive-after-days` | int | `7` | Cluster mode: move log rows older than this to `log-archive-dir` |
-| `log-delete-after-days` | int | `30` | Cluster mode: prune archive files older than this many days |
+| `log-delete-after-days` | int | `0` | Opt-in, cluster mode: prune archive files older than this many days. `0` (the default) keeps archives forever |
 | `storage-janitor-interval-seconds` | int \| null | `900` | Seconds between sweeps of leftover `*.sma` / `*.smatmp` / zero-byte `*.mp4` in `converter.output-directory`; `<=0`/`null` disables |
 | `storage-janitor-max-age-seconds` | int \| null | `21600` | Minimum age before the janitor deletes a leftover file; `<=0`/`null` disables |
-| `storage-clear-on-start` | bool | `true` | Wipe every entry under `converter.output-directory` at startup (set `false` if it is a final destination) |
+| `storage-clear-on-start` | bool | `false` | Opt-in: at startup remove leftover SMA temp files (`*.sma`, `*.smatmp`, zero-byte `*.mp4`, older than a minute) from `converter.output-directory`. Other files and sub-directories are never touched |
 | `concurrency-budget` | int \| null | `workers` | Per-node capacity budget for `profiles.<name>.concurrency-cost` |
 | `default-args` | list \| string | `[]` | Args prepended to every conversion |
 | `media-extensions` | list | `.mkv .m4v .avi .mov .wmv .ts .flv .webm` | Extensions treated as media by scanning and `/browse` |
@@ -110,7 +111,7 @@ image, whose CMD shim maps `SMA_WORKERS` to `--workers` (see [Daemon Mode](Daemo
 | `config-watch.enabled` | bool | `true` | Reload the config automatically when the file changes |
 | `config-watch.interval-seconds` | int | `5` | Polling interval (`0` disables the watcher) |
 | `config-watch.debounce-seconds` | int | `2` | Quiet period after a change before reloading |
-| `audit.*` | block | disabled | Library audit: `enabled`, `paths`, `interval-seconds`, `skip-dirs`, `concurrency`, `batch-size`, `claim-stale-seconds`, `dry-run`, `auto-fix.*`. See [Library Audit](Library-Audit#configuration-sma-ngyml) |
+| `audit.*` | block | disabled | Library audit: `enabled`, `paths`, `interval-seconds`, `skip-dirs`, `concurrency`, `batch-size`, `claim-stale-seconds` (`batch-size` and `claim-stale-seconds` at least `1`), `dry-run`, `auto-fix.*`. See [Library Audit](Library-Audit#configuration-sma-ngyml) |
 
 Values outside the documented ranges are rejected at load with a validation error naming the offending key.
 
@@ -175,24 +176,28 @@ Unquoted YAML numbers in `preopts` and `postopts` (`postopts: [-vsync, 0]`) are 
 
 SMA-NG never overwrites an existing file that is not the input it is replacing:
 
-- If a file already exists at the final output name (for example `movie.mp4` next to a `movie.mkv` source),
-  the new output is numbered `movie.2.mp4` and a `[output-collision]` warning is logged. This applies with
-  or without `temp-extension` and regardless of `delete-original`. A leftover `temp-extension` file from an
-  interrupted run is still removed when `delete-original` is on.
+- If a file already exists at the final output name (for example `movie.mp4` next to a `movie.mkv` source) and it
+  is not provably an earlier SMA-NG output of the same episode or movie (see below), the new output is numbered
+  `movie.2.mp4` and a `[output-collision]` warning is logged. This applies with or without `temp-extension`. A
+  leftover `temp-extension` file from an interrupted run is still removed when `delete-original` is on.
+- With `delete-original: true` and an existing file at the final output name that is provably an earlier SMA-NG
+  output of the same episode or movie, that file is replaced instead of numbered (`[output-replace-stale]` info
+  line): an MP4 whose encoder tag (`©too`) starts with `SMA-NG:` and whose TMDB (or TVDB/IMDB) id atom matches the
+  new output, plus season and episode for TV. The source file name does not matter, so a re-grab with a different
+  release name still replaces the earlier output instead of growing a `name.N.mp4` trail. The old file is copied
+  to `recycle-bin` first (if set); when that copy fails it is kept and the new output is numbered instead.
+  Otherwise the new output is numbered and an INFO line `[output-collision-reason]` says why (`no SMA marker`,
+  `identity not comparable`, `different episode`).
 - With `output-directory` set and no `move-to`, the output is moved back next to the source. When the
   source has the same name (`movie.mp4` to `movie.mp4`) it is replaced only when `delete-original` is
-  `true` (after copying it to `recycle-bin`, if set). With `delete-original: false` the original is kept
-  and the output is restored as `movie.2.mp4`.
-- With `output-directory` set, `delete-original: true` and an existing file at the restore name that is not the
-  source, that file is replaced only when it is provably an earlier SMA-NG output of the same episode or movie:
-  an MP4 whose encoder tag (`©too`) starts with `SMA-NG:` and whose TMDB (or TVDB/IMDB) id atom matches the new
-  output, plus season and episode for TV. The source file name does not matter, so a re-grab with a different
-  release name replaces the earlier output. The old file is copied to `recycle-bin` first (if set); when that
-  copy fails it is kept and the new output is numbered. Otherwise the new output is numbered and an INFO line
-  `[output-collision-reason]` says why (`no SMA marker`, `identity not comparable`, `different episode`).
+  `true`, and only after a `recycle-bin` copy of the source succeeds (a no-op when `recycle-bin` is not
+  set). A failed recycle copy keeps the source and restores the output as `movie.2.mp4` instead, with the
+  INFO line `Not replacing input ...: recycle bin copy failed.`. With `delete-original: false` the
+  original is kept and the output is restored as `movie.2.mp4`. An existing file at the restore name that
+  is not the source follows the same earlier-SMA-NG-output replacement rule described above.
 - Replacement needs tagging on (`tagfile`) and metadata found for the new output; without them the identity
-  cannot be compared and outputs are numbered. Numbering done by `move-to` and by output-name generation
-  (`getOutputFile`) is not covered by this replacement.
+  cannot be compared and outputs are numbered. Numbering done by `move-to` and by the bypass-copy-into-
+  `output-directory` path is not covered by this replacement.
 
 ### Full-software fallback
 
@@ -925,8 +930,9 @@ generated for you (see the
 
 | Option | Type | Default | Description |
 | ------------------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `url` | string | required | Full base URL including scheme and port (e.g. `http://sonarr.local:8989`) |
+| `url` | string | required | Full base URL including scheme and port (e.g. `http://sonarr.local:8989`). Must be `http://` or `https://` with a host (`sonarr:8989` is rejected); keep IPv6 hosts in brackets. A missing port falls back to the scheme default, `80` or `443` |
 | `apikey` | string | | API key |
+| `path-mapping` | string | | Map SMA-NG paths to the paths Sonarr/Radarr sees (`local=remote`, comma-separated); used to find the series and file record for the rescan and `--arr-rename` |
 | `force-rename` | bool | `false` | After import, trigger Sonarr/Radarr's own RenameFiles command. When enabled, SMA's naming templates are skipped and the arr instance applies its configured naming format instead. Requires `rescan = true`. |
 | `rescan` | bool | `true` | Trigger library rescan after processing |
 | `block-reprocess` | bool | `false` | Prevent reprocessing same-extension files |
@@ -982,7 +988,7 @@ ignored.
 
 | Option | Type | Default | Description |
 | ------------------------- | ------ | -------- | ------------------------------------------------------------------------------ |
-| `url` | string | required | Full base URL including scheme and port (e.g. `http://plex.local:32400`) |
+| `url` | string | required | Full base URL including scheme and port (e.g. `http://plex.local:32400`). Must be `http://` or `https://` with a host; a missing port falls back to `32400` |
 | `token` | string | | Plex authentication token |
 | `refresh` | bool | `false` | Trigger library refresh after processing |
 | `ignore-certs` | bool | `false` | Skip SSL certificate verification |
@@ -1007,7 +1013,7 @@ Media-server refresh after conversion (`POST /Library/Media/Updated`).
 
 | Option | Type | Default | Description |
 | -------------- | ------ | -------- | ---------------------------------------------------------------------------------------- |
-| `url` | string | required | Full base URL including scheme and port |
+| `url` | string | required | Full base URL including scheme and port. Must be `http://` or `https://` with a host; a missing port falls back to `8096` |
 | `apikey` | string | | API key (`token` is accepted as an alias on Jellyfin) |
 | `refresh` | bool | `false` | Trigger a library refresh after processing |
 | `ignore-certs` | bool | `false` | Skip SSL certificate verification |
@@ -1022,7 +1028,7 @@ Notifies an [Autoscan](https://github.com/Cloudbox/autoscan) instance, including
 
 | Option | Type | Default | Description |
 | --------------- | ------ | -------- | ---------------------------------------------------------------------------------------- |
-| `url` | string | required | Full base URL of Autoscan |
+| `url` | string | required | Full base URL of Autoscan. Must be `http://` or `https://` with a host; a missing port falls back to `3030` |
 | `username` | string | | HTTP basic-auth user |
 | `password` | string | | HTTP basic-auth password |
 | `path-mapping` | string | | Map SMA-NG paths to Autoscan paths (`local=remote`, comma-separated) |
@@ -1111,3 +1117,21 @@ The JSON preview includes an `analyzer` object. It may be empty when the analyze
 5. Sort by the `base.audio.sorting` rules
 6. Select default stream
 7. Optionally generate Universal Audio stream (stereo compatibility)
+
+## Breaking changes / upgrade notes
+
+- **Service URLs are validated.** Every `services.<type>.<name>.url` must be `http://` or `https://` followed by a
+  host, with an optional port and path. `sonarr:8989` is rejected (use `http://sonarr:8989`), as are port `0`,
+  credentials, a query string and a fragment. The daemon refuses to start and prints the key path and the corrected
+  form; see [Troubleshooting](Troubleshooting#daemon-refuses-to-start-config-validation-failed-for-a-url-or-trusted-network).
+- **`trusted-networks` rejects `/0`.** `0.0.0.0/0` and `::/0` would disable API-key authentication for everyone. List
+  the real networks instead.
+- **Retention defaults keep data.** `recycle-bin-max-age-days`, `recycle-bin-min-free-gb`, `log-ttl-days`,
+  `node-expiry-days` and `log-delete-after-days` now default to `0` (never delete), and `storage-clear-on-start` to
+  `false`. Set a positive value to restore the old cleanup.
+- **Integer bounds.** `progress-log-interval`, `audit.batch-size` and `audit.claim-stale-seconds` must be at least `1`;
+  negative values are rejected for the other integer settings. `audit.interval-seconds` and `audit.concurrency` accept
+  `0` and are clamped at run time.
+- **Without a config file** the daemon now starts from the schema defaults: `workers` 4 (was 1),
+  `progress-log-interval` 30 (was 60), `job-timeout-seconds` 7200 (was 0), the schema's `media-extensions`.
+  `smoke-test` stays off unless `--smoke-test` is passed.
