@@ -1,0 +1,26 @@
+API-Reference.md
+  h_0ffae09af89a2b 185
+Cluster-Metrics.md
+  h_0ffae09af89a2b 120
+Configuration.md
+  h_0ffae09af89a2b 38,42-46,52-55,120,161,232
+Daemon-Mode.md
+  h_0ffae09af89a2b 940-945
+Deployment.md
+  h_0ffae09af89a2b 395-398,404-411,468,613-614,666-669,676,680
+Docker-Quick-Start.md
+  h_0ffae09af89a2b 7-8,13,15,23-25,33,50,62-74,92-93,125-126,170,180,203-204,208,216,231-232,239-241,247-257,294,298,340,349
+Hardware-Acceleration.md
+  h_0ffae09af89a2b 10,60,78-79,303-331
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3fc7d9d0af5ac0b3e0dc9931768cb3d63021afab",
+  "prompts": {},
+  "humans": {
+    "h_0ffae09af89a2b": {
+      "author": "David Hill <me@newdave.com>"
+    }
+  }
+}
