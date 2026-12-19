@@ -35,13 +35,23 @@ daemon:
     - match: /mnt/unionfs/Media/TV
       profile: rq
       services: [sonarr.main]
+      recycle-bin: /mnt/nfs/Media/TV/.recycle
     - match: /mnt/unionfs/Media/TV/Kids
       profile: lq
       services: [sonarr.kids]
+      recycle-bin: /mnt/nfs/Media/TV/.recycle
+    - match: /mnt/unionfs/Media/Movies
+      profile: rq
+      services: [radarr.main]
+      recycle-bin: /mnt/nfs/Media/Movies/.recycle
 ```
 
 The longest matching prefix wins. A path that matches no rule falls through to `base` with no profile and no service
 notification, unless `daemon.strict-routing` is set, in which case the job is refused.
+
+A rule's `recycle-bin` overrides `base.converter.recycle-bin` (and any profile's override of it) for files under
+`match`, so two library roots — Movies and TV above — keep separate recycle-bin directories even though they
+share the `rq` profile. A rule that omits `recycle-bin` keeps whatever the resolved profile/base sets.
 
 `daemon.routing` is the only place the daemon reads routes from. Service instances carry no `path` or `profile`
 field in `sma-ng.yml`. If you deploy with `mise run deploy:config`, you instead declare `path` and `profile` (or a
@@ -107,7 +117,7 @@ image, whose CMD shim maps `SMA_WORKERS` to `--workers` (see [Daemon Mode](Daemo
 | `strict-routing` | bool | `false` | Refuse jobs whose path matches no `routing` rule |
 | `scan-paths` | list | `[]` | Scheduled scans. Entries: `path`, `interval` (seconds, must be `>= 1`, default `3600`), `enabled`, `rewrite-from`, `rewrite-to` |
 | `path-rewrites` | list | `[]` | Prefix substitutions (`from`, `to`) applied before routing. A prefix matches only at a directory boundary (`/mnt/tv` rewrites `/mnt/tv/x` but not `/mnt/tvshows/x`) |
-| `routing` | list | `[]` | Path rules (`match`, `profile`, `services`). `match` must not be empty or `/` (it would match every path and defeat `strict-routing`); an explicit glob catch-all such as `**` is still accepted. Every `profile` and every `<type>.<instance>` in `services` must exist, or the daemon refuses to start. Routing rules, scan paths and path-rewrite targets also define the media roots (see below) |
+| `routing` | list | `[]` | Path rules (`match`, `profile`, `services`, `recycle-bin`). `match` must not be empty or `/` (it would match every path and defeat `strict-routing`); an explicit glob catch-all such as `**` is still accepted. Every `profile` and every `<type>.<instance>` in `services` must exist, or the daemon refuses to start. `recycle-bin` overrides `base.converter.recycle-bin` for files under `match` (see [base.converter](#baseconverter) and [recycle-bin cleanup](Daemon-Mode#recycle-bin-cleanup)). Routing rules, scan paths and path-rewrite targets also define the media roots (see below) |
 | `config-watch.enabled` | bool | `true` | Reload the config automatically when the file changes |
 | `config-watch.interval-seconds` | int | `5` | Polling interval (`0` disables the watcher) |
 | `config-watch.debounce-seconds` | int | `2` | Quiet period after a change before reloading |
@@ -148,7 +158,7 @@ counts: deleted `completed`, `failed` and `cancelled` rows are added to an archi
 | `copy-to` | path(s) | | Copy output to additional directories |
 | `move-to` | path | | Move output to final destination |
 | `delete-original` | bool | `true` | Delete source file after successful conversion |
-| `recycle-bin` | path | | Copy original here before deleting (only when `delete-original = True`). If the copy fails, the original and its subtitle files are kept and a warning is logged |
+| `recycle-bin` | path | | Copy original here before deleting (only when `delete-original = True`). Often a different mount than the source (e.g. an NFS share, so recycled media doesn't consume space inside a unionfs/mergerfs pool) — the copy is a plain `shutil.copy2`, not a temp-file-then-rename, since nothing reads the destination concurrently and some filesystems/mounts don't reliably support a rename-into-place across them. If the copy fails, the original and its subtitle files are kept and a warning is logged. Overridable per library root via `daemon.routing[].recycle-bin` (see [Four-bucket layout](#four-bucket-layout)) |
 | `process-same-extensions` | bool | `false` | Reprocess files already in output format |
 | `bypass-if-copying-all` | bool | `false` | Skip conversion if all streams can be copied |
 | `force-convert` | bool | `false` | Force conversion even if codec matches |
@@ -219,7 +229,7 @@ hardware tier to `full_sw`.
 | Option | Type | Default | Description |
 | --------------------------- | ------------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `codec` | list | `h265` | Video codecs in priority order. First is used for encoding, rest are copy-eligible |
-| `gpu` | string | | Hardware acceleration backend: `qsv`, `vaapi`, `nvenc`, `videotoolbox`, or empty for software |
+| `gpu` | string | | Hardware acceleration backend: `qsv`, `vaapi`, `nvenc`, `vulkan`, `videotoolbox`, or empty for software |
 | `max-bitrate` | int | `0` | Maximum video bitrate in kbps (0 = unlimited) |
 | `min-bitrate` | int | `0` | Floor in kbps for computed VBR targets on streams being re-encoded. Prevents `bitrate-ratio` scaling from re-starving an already low-bitrate source. `0` disables. No effect on copied streams or on re-encodes using `global-quality` rate control. |
 | `bitrate-ratio` | dict | | Scale source bitrate per codec: `hevc:1.0, h264:0.65` |
