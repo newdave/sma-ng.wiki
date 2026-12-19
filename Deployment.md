@@ -392,21 +392,11 @@ To deploy a specific tag instead of `latest`, set `image_tag` under `deploy:` (o
 for example `image_tag: 3.2.52`. The environment variable `IMAGE_TAG` also reaches Compose, but the freshness check
 reads only `image` and `image_tag` from `setup/local.yml`, so use the file for a pinned release.
 
-#### Log in to the image registry
-
-The published `ghcr.io/newdave/sma-ng` image is private, so log each host in once, as the user that pulls the image,
-with a personal access token (classic) that has only the `read:packages` scope:
+The published `ghcr.io/newdave/sma-ng` image is public, so hosts need no registry login. If you deploy a private
+fork, log each host in once with a token that has `read:packages`:
 
 ```bash
 echo "$GH_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
-```
-
-On a Podman host, name a file that survives a reboot; by default `podman login` stores the login in a runtime
-directory that does not:
-
-```bash
-mkdir -p ~/.config/containers
-echo "$GH_TOKEN" | podman login --authfile ~/.config/containers/auth.json ghcr.io -u <github-user> --password-stdin
 ```
 
 ### Graceful stop and restart
@@ -465,7 +455,7 @@ To use PostgreSQL, set `daemon.db_url` in `config/sma-ng.yml`.
 Tags:
 
 - `main` tracks the newest `main` commit whose CI passed, as a linux/amd64 image only (arm64 builds only for
-  releases, because emulated arm64 builds are slow). `sha-<short>` pins one commit. `tree-<hash>` is the image for one git tree (see [Image reuse by tree](#image-reuse-by-tree)).
+  releases, to save runner minutes). `sha-<short>` pins one commit. `tree-<hash>` is the image for one git tree (see [Image reuse by tree](#image-reuse-by-tree)).
 - Each release adds `X.Y.Z`, `X.Y` and `X` for linux/amd64 and linux/arm64.
 - `latest` tracks the newer of the two: the `main` image or the newest release image. Right after a release it is
   the release image, so `sma upgrade` and `deploy:remote` report the release version. Once a later `main` image
@@ -610,8 +600,8 @@ staged deploy config into `/app`. A new top-level file or directory the image ne
 - **Manual:** dispatch `docker.yml` to rebuild by hand.
 
 Hosts then pick the image up with `mise run deploy:remote`. Trivy findings are report-only and appear in the Security
-tab. Each platform builds and is smoke-tested in its own job (amd64 on `ubuntu-latest`; arm64, for releases only, on
-the x64 `newdave-runners` pool with `docker buildx` under QEMU emulation and a 240 minute timeout) and is pushed by digest; a final job publishes one manifest list under the tags.
+tab. Each platform builds and is smoke-tested on a native runner (arm64, for releases only, on `ubuntu-24.04-arm`,
+not emulation) and is pushed by digest; a final job publishes one manifest list under the tags.
 
 ### Image reuse by tree
 

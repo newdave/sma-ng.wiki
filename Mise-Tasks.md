@@ -75,6 +75,14 @@ repository root to activate the pinned tools.
 | --- | --- | --- |
 | `mise run docs:check` |  | Check docs: relative links resolve, every mise run reference is a real task, wiki pages render, markdownlint passes |
 
+## local
+
+| Task | Aliases | Description |
+| --- | --- | --- |
+| `mise run local:farmnvr:photos` |  | FarmNVR: fixed-rate (5 s) JPEG snapshots → 5-minute timelapse |
+| `mise run local:farmnvr:test` |  | FarmNVR: pytest the local timelapse helper |
+| `mise run local:farmnvr:video` |  | FarmNVR: variable-rate Uniview clips → 5-minute timelapse |
+
 ## media
 
 | Task | Aliases | Description |
